@@ -1,0 +1,864 @@
+// app/stock/[ticker].tsx
+import React, { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { FormattedAiText } from '../../src/components/FormattedAiText';
+import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
+import { StockLogo } from '../../src/components/StockLogo';
+import { SupplyChainGraph } from '../../src/components/SupplyChainGraph';
+import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
+import {
+  TradingViewFinancials,
+  TradingViewSymbolOverview,
+} from '../../src/components/TradingViewWidget';
+import { BrokerTradeSheet } from '../../src/components/BrokerTradeSheet';
+import { useWatchlist } from '../../src/context/WatchlistContext';
+import {
+  GeminiResearchResult,
+  generateStockResearchBrief,
+} from '../../src/services/geminiResearch';
+import {
+  getStockByTicker,
+  hasStock,
+  SupplyChainNode,
+} from '../../src/data/indianStocks';
+import { useTheme } from '../../src/theme/ThemeContext';
+import { createTypography, FontFamily } from '../../src/theme/typography';
+
+export default function StockDetailScreen() {
+  const router = useRouter();
+  const { ticker } = useLocalSearchParams<{ ticker: string }>();
+  const { colors, isDark } = useTheme();
+  const type = useMemo(() => createTypography(colors), [colors]);
+  const { isWatchlisted, toggle } = useWatchlist();
+
+  const stock = getStockByTicker(typeof ticker === 'string' ? ticker : 'RELIANCE');
+  const saved = isWatchlisted(stock.ticker);
+
+  const [sectionTab, setSectionTab] = useState<'overview' | 'links' | 'financials'>('overview');
+  const [aiExpanded, setAiExpanded] = useState(false);
+  const [tradeSheetOpen, setTradeSheetOpen] = useState(false);
+  const [geminiLoading, setGeminiLoading] = useState(false);
+  const [geminiByTicker, setGeminiByTicker] = useState<
+    Record<string, GeminiResearchResult>
+  >({});
+  const [selectedNode, setSelectedNode] = useState<SupplyChainNode | null>(
+    () => stock.supplyChain[0] ?? null
+  );
+
+  const currentGemini = geminiByTicker[stock.ticker] ?? null;
+
+  const handleAnalyzeGemini = async () => {
+    setGeminiLoading(true);
+    const res = await generateStockResearchBrief(stock);
+    setGeminiByTicker((prev) => ({ ...prev, [stock.ticker]: res }));
+    setGeminiLoading(false);
+  };
+
+  const activeNode =
+    selectedNode && stock.supplyChain.some((n) => n.ticker === selectedNode.ticker)
+      ? selectedNode
+      : stock.supplyChain[0] ?? null;
+
+  return (
+    <SafeAreaView
+      edges={['top', 'bottom']}
+      style={[styles.safe, { backgroundColor: colors.background }]}
+    >
+      {/* Header */}
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.border,
+          },
+        ]}
+      >
+        <ResponsiveContainer>
+          <View style={styles.headerRow}>
+            <Pressable onPress={() => router.back()} style={styles.backBtn}>
+              <Ionicons
+                name="chevron-back"
+                size={22}
+                color={colors.textPrimary}
+              />
+            </Pressable>
+            <StockLogo ticker={stock.ticker} size={34} />
+            <View style={styles.headerMeta}>
+              <Text style={type.headlineSmall} numberOfLines={1}>
+                {stock.name}
+              </Text>
+              <Text style={type.bodySmall}>
+                {stock.ticker} · {stock.exchange}
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => toggle(stock.ticker)}
+              style={styles.bookmarkBtn}
+            >
+              <Ionicons
+                name={saved ? 'bookmark' : 'bookmark-outline'}
+                size={21}
+                color={saved ? colors.accent : colors.textSecondary}
+              />
+            </Pressable>
+            <ThemeToggleButton compact />
+          </View>
+        </ResponsiveContainer>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <ResponsiveContainer maxWidth={960}>
+          {/* Stock Meta + Live TradingView Symbol Overview */}
+          <View style={styles.heroPad}>
+            <View style={styles.badgeRow}>
+              <View
+                style={[
+                  styles.sectorChip,
+                  { backgroundColor: colors.accentMuted },
+                ]}
+              >
+                <Text style={[type.labelSmall, { color: colors.accent }]}>
+                  {stock.exchange} · {stock.sector}
+                </Text>
+              </View>
+              <Text style={[type.bodySmall, { flex: 1 }]} numberOfLines={1}>
+                {stock.isin}
+              </Text>
+              <Pressable
+                onPress={() => router.push(`/chart/${stock.ticker}`)}
+                style={[
+                  styles.candleBtn,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="stats-chart"
+                  size={13}
+                  color={colors.accent}
+                />
+                <Text style={[type.labelSmall, { color: colors.accent }]}>
+                  Full Candlestick
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.padH}>
+            <TradingViewSymbolOverview
+              ticker={stock.ticker}
+              name={stock.name}
+              height={360}
+            />
+          </View>
+
+          {/* Segmented Switcher */}
+          <View style={[styles.padH, { marginTop: 16 }]}>
+            <View
+              style={[
+                styles.segmentWrap,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Pressable
+                onPress={() => setSectionTab('overview')}
+                style={[
+                  styles.segmentBtn,
+                  sectionTab === 'overview' && {
+                    backgroundColor: colors.accent,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    type.labelMedium,
+                    {
+                      color:
+                        sectionTab === 'overview'
+                          ? isDark
+                            ? '#041918'
+                            : '#FFFFFF'
+                          : colors.textSecondary,
+                      fontFamily: FontFamily.bold,
+                    },
+                  ]}
+                >
+                  Overview
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setSectionTab('links')}
+                style={[
+                  styles.segmentBtn,
+                  sectionTab === 'links' && {
+                    backgroundColor: colors.accent,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    type.labelMedium,
+                    {
+                      color:
+                        sectionTab === 'links'
+                          ? isDark
+                            ? '#041918'
+                            : '#FFFFFF'
+                          : colors.textSecondary,
+                      fontFamily: FontFamily.bold,
+                    },
+                  ]}
+                >
+                  Supply Links ({stock.supplyChain.length})
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setSectionTab('financials')}
+                style={[
+                  styles.segmentBtn,
+                  sectionTab === 'financials' && {
+                    backgroundColor: colors.accent,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    type.labelMedium,
+                    {
+                      color:
+                        sectionTab === 'financials'
+                          ? isDark
+                            ? '#041918'
+                            : '#FFFFFF'
+                          : colors.textSecondary,
+                      fontFamily: FontFamily.bold,
+                    },
+                  ]}
+                >
+                  Financials
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {sectionTab === 'overview' ? (
+            <>
+              {/* AI Insights */}
+              <Text style={[type.sectionHeader, styles.sectionTitle]}>
+                AI Insights
+              </Text>
+              <View style={styles.padH}>
+                <View
+                  style={[
+                    styles.aiCard,
+                    {
+                      backgroundColor: isDark
+                        ? colors.surfaceElevated
+                        : colors.accentMuted,
+                      borderColor: colors.borderHighlight,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.aiStripe,
+                      { backgroundColor: colors.accent },
+                    ]}
+                  />
+                  <View style={styles.aiBody}>
+                    <View style={styles.aiTopRow}>
+                      <Ionicons
+                        name="sparkles"
+                        size={15}
+                        color={colors.accent}
+                      />
+                      <Text style={type.labelLarge}>Research Summary</Text>
+                      <View style={{ flex: 1 }} />
+                      <View
+                        style={[
+                          styles.consensusBadge,
+                          { backgroundColor: colors.accentMuted },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            type.labelSmall,
+                            { color: colors.accent, fontSize: 10 },
+                          ]}
+                        >
+                          {stock.researchFocus}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => setAiExpanded((e) => !e)}
+                        style={{ paddingLeft: 4 }}
+                      >
+                        <Ionicons
+                          name={aiExpanded ? 'chevron-up' : 'chevron-down'}
+                          size={19}
+                          color={colors.textSecondary}
+                        />
+                      </Pressable>
+                    </View>
+
+                    <Text
+                      style={[type.bodyMedium, { marginTop: 10 }]}
+                      numberOfLines={aiExpanded ? undefined : 3}
+                    >
+                      {stock.aiBrief}
+                    </Text>
+
+                    {aiExpanded && (
+                      <View
+                        style={[
+                          styles.aiExpanded,
+                          { borderTopColor: colors.border },
+                        ]}
+                      >
+                        <Text style={type.bodySmall}>{stock.aiRisks}</Text>
+                        <Text
+                          style={[
+                            type.bodySmall,
+                            {
+                              color: colors.textMuted,
+                              fontSize: 11,
+                              marginTop: 8,
+                            },
+                          ]}
+                        >
+                          For informational &amp; research purposes only. Not SEBI-registered investment advice.
+                        </Text>
+                      </View>
+                    )}
+
+                    {/* Live Gemini AI Brief */}
+                    {currentGemini && (
+                      <View
+                        style={[
+                          styles.aiExpanded,
+                          { borderTopColor: colors.border },
+                        ]}
+                      >
+                        {currentGemini.ok ? (
+                          <>
+                            <Text style={[type.labelSmall, { color: colors.accent, marginBottom: 6 }]}>
+                              Missing Link AI Analysis
+                            </Text>
+                            <FormattedAiText text={currentGemini.text} />
+                            <Text
+                              style={[
+                                type.bodySmall,
+                                {
+                                  color: colors.textMuted,
+                                  fontSize: 10.5,
+                                  marginTop: 6,
+                                },
+                              ]}
+                            >
+                              For informational &amp; research purposes only. Not SEBI-registered investment advice.
+                            </Text>
+                          </>
+                        ) : (
+                          <Text style={[type.bodySmall, { color: colors.champagne }]}>
+                            {currentGemini.error}
+                          </Text>
+                        )}
+                      </View>
+                    )}
+
+                    <Pressable
+                      onPress={handleAnalyzeGemini}
+                      disabled={geminiLoading}
+                      style={[
+                        styles.candleBtn,
+                        {
+                          alignSelf: 'flex-start',
+                          marginTop: 12,
+                          backgroundColor: colors.surface,
+                          borderColor: colors.borderHighlight,
+                          opacity: geminiLoading ? 0.7 : 1,
+                        },
+                      ]}
+                    >
+                      {geminiLoading ? (
+                        <ActivityIndicator size="small" color={colors.accent} />
+                      ) : (
+                        <Ionicons
+                          name="sparkles"
+                          size={13}
+                          color={colors.accent}
+                        />
+                      )}
+                      <Text style={[type.labelSmall, { color: colors.accent }]}>
+                        {geminiLoading
+                          ? 'Analyzing with Missing Link AI...'
+                          : currentGemini?.ok
+                          ? 'Refresh Missing Link AI'
+                          : 'Analyze with Missing Link AI'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+
+              {/* Live Fundamentals Shortcut */}
+              <View style={[styles.padH, { marginTop: 14 }]}>
+                <Pressable
+                  onPress={() => setSectionTab('financials')}
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                    },
+                  ]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={type.labelLarge}>
+                      Live Fundamentals &amp; Statements
+                    </Text>
+                    <Text style={[type.bodySmall, { marginTop: 3 }]}>
+                      View real market cap, P/E, margins &amp; balance sheet via
+                      TradingView
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={18}
+                    color={colors.accent}
+                  />
+                </Pressable>
+              </View>
+
+              {/* Company Profile */}
+              <Text style={[type.sectionHeader, styles.sectionTitle]}>
+                Company Profile
+              </Text>
+              <View style={styles.padH}>
+                <View
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={type.labelLarge}>{stock.industry}</Text>
+                  <Text
+                    style={[
+                      type.bodyMedium,
+                      { color: colors.textSecondary, marginTop: 8 },
+                    ]}
+                  >
+                    {stock.about}
+                  </Text>
+                  <View
+                    style={[styles.divider, { backgroundColor: colors.border }]}
+                  />
+                  {[
+                    ['CEO / MD', stock.ceo],
+                    ['Founded', stock.founded],
+                    ['Employees', stock.employees],
+                    ['Headquarters', stock.headquarters],
+                    ['Exchanges', 'NSE / BSE'],
+                    ['ISIN', stock.isin],
+                  ].map(([k, v]) => (
+                    <View key={k} style={styles.infoRow}>
+                      <Text style={[type.bodySmall, { width: 112 }]}>{k}</Text>
+                      <Text
+                        style={[
+                          type.bodySmall,
+                          {
+                            color: colors.textPrimary,
+                            fontFamily: FontFamily.medium,
+                            flex: 1,
+                          },
+                        ]}
+                      >
+                        {v}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            </>
+          ) : sectionTab === 'links' ? (
+            <>
+              <View style={styles.linksHeader}>
+                <Text style={type.sectionHeader}>Supply Chain Nodes</Text>
+                <Pressable
+                  onPress={() => router.push(`/links?ticker=${stock.ticker}`)}
+                >
+                  <Text
+                    style={[
+                      type.labelMedium,
+                      { color: colors.accent, fontFamily: FontFamily.bold },
+                    ]}
+                  >
+                    Open Full Explorer
+                  </Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.padH}>
+                <View
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      padding: 10,
+                    },
+                  ]}
+                >
+                  <SupplyChainGraph
+                    stock={stock}
+                    selectedTicker={activeNode?.ticker}
+                    onNodeTap={setSelectedNode}
+                    height={310}
+                  />
+                </View>
+              </View>
+
+              {activeNode && (
+                <View style={[styles.padH, { marginTop: 12 }]}>
+                  <View
+                    style={[
+                      styles.card,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.activeNodeHeader}>
+                      <Text
+                        style={[type.labelLarge, { flex: 1 }]}
+                        numberOfLines={1}
+                      >
+                        {activeNode.name} ({activeNode.role})
+                      </Text>
+                      <Text
+                        style={[type.labelSmall, { color: colors.accent }]}
+                      >
+                        {activeNode.exposure}
+                      </Text>
+                    </View>
+                    <Text style={[type.bodySmall, { marginTop: 6 }]}>
+                      {activeNode.relationshipDetail}
+                    </Text>
+                    {hasStock(activeNode.ticker) && (
+                      <Pressable
+                        onPress={() =>
+                          router.push(`/stock/${activeNode.ticker}`)
+                        }
+                        style={{ alignSelf: 'flex-end', marginTop: 10 }}
+                      >
+                        <Text
+                          style={[
+                            type.labelMedium,
+                            {
+                              color: colors.accent,
+                              fontFamily: FontFamily.bold,
+                            },
+                          ]}
+                        >
+                          View {activeNode.ticker} →
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                </View>
+              )}
+            </>
+          ) : (
+            <>
+              <View style={styles.linksHeader}>
+                <Text style={type.sectionHeader}>Financials &amp; Valuation</Text>
+                <Text style={[type.labelSmall, { color: colors.accent }]}>
+                  TradingView
+                </Text>
+              </View>
+              <View style={styles.padH}>
+                <TradingViewFinancials ticker={stock.ticker} height={540} />
+              </View>
+            </>
+          )}
+        </ResponsiveContainer>
+      </ScrollView>
+
+      {/* Sticky Bottom CTA Bar */}
+      <View
+        style={[
+          styles.bottomBar,
+          {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+          },
+        ]}
+      >
+        <ResponsiveContainer>
+          <View style={styles.bottomRow}>
+            <Pressable
+              onPress={() => router.push(`/links?ticker=${stock.ticker}`)}
+              style={[
+                styles.bottomSecondary,
+                {
+                  borderColor: colors.borderHighlight,
+                  backgroundColor: colors.accentMuted,
+                },
+              ]}
+            >
+              <Ionicons
+                name="git-network-outline"
+                size={18}
+                color={colors.accent}
+              />
+              <Text style={[type.labelLarge, { color: colors.accent }]}>
+                Supply Links
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setTradeSheetOpen(true)}
+              style={[
+                styles.bottomPrimary,
+                { backgroundColor: colors.accent },
+              ]}
+            >
+              <Ionicons
+                name="swap-horizontal"
+                size={18}
+                color={isDark ? '#041918' : '#FFFFFF'}
+              />
+              <Text
+                style={[
+                  type.labelLarge,
+                  { color: isDark ? '#041918' : '#FFFFFF' },
+                ]}
+              >
+                Buy / Sell
+              </Text>
+            </Pressable>
+          </View>
+        </ResponsiveContainer>
+      </View>
+
+      <BrokerTradeSheet
+        visible={tradeSheetOpen}
+        stock={stock}
+        onClose={() => setTradeSheetOpen(false)}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+  },
+  header: {
+    borderBottomWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  backBtn: {
+    padding: 4,
+  },
+  headerMeta: {
+    flex: 1,
+    minWidth: 0,
+  },
+  bookmarkBtn: {
+    padding: 6,
+  },
+  scrollContent: {
+    paddingBottom: 28,
+  },
+  heroPad: {
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 14,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectorChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  changeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+  },
+  pctPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  padH: {
+    paddingHorizontal: 16,
+  },
+  card: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+  },
+  tfRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+  },
+  tfPills: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  tfBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  candleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  segmentWrap: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+  sectionTitle: {
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 10,
+  },
+  aiCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    overflow: 'hidden',
+  },
+  aiStripe: {
+    width: 4,
+  },
+  aiBody: {
+    flex: 1,
+    padding: 16,
+  },
+  aiTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  consensusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  aiExpanded: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+  },
+  statsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+  },
+  divider: {
+    height: 1,
+    marginVertical: 14,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    paddingVertical: 5,
+  },
+  linksHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 10,
+  },
+  activeNodeHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  bottomBar: {
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  bottomRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  bottomSecondary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 13,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  bottomPrimary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 13,
+    borderRadius: 14,
+  },
+});
