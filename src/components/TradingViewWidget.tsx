@@ -156,7 +156,6 @@ export function TradingViewIndianIndices({
         {
           symbols: [
             { proName: 'BSE:SENSEX', description: 'SENSEX' },
-            { proName: 'BSE:BANKEX', description: 'BSE BANKEX' },
             { proName: 'BSE:BSE500', description: 'BSE 500' },
           ],
           colorTheme: isDark ? 'dark' : 'light',
@@ -189,7 +188,7 @@ export function TradingViewTickerTape({ height = 74 }: { height?: number }) {
         {
           symbols: [
             { proName: 'BSE:SENSEX', title: 'SENSEX' },
-            { proName: 'BSE:BANKEX', title: 'BANKEX' },
+            { proName: 'BSE:BSE500', title: 'BSE 500' },
             { proName: 'BSE:RELIANCE', title: 'RELIANCE' },
             { proName: 'BSE:TCS', title: 'TCS' },
             { proName: 'BSE:HDFCBANK', title: 'HDFC BANK' },
@@ -291,7 +290,7 @@ const DEFAULT_QUOTE_GROUPS = [
     name: 'Indices & Leaders',
     symbols: [
       { name: 'BSE:SENSEX', displayName: 'S&P BSE SENSEX' },
-      { name: 'BSE:BANKEX', displayName: 'BSE BANKEX' },
+      { name: 'BSE:BSE500', displayName: 'S&P BSE 500' },
       { name: 'BSE:RELIANCE', displayName: 'Reliance Industries' },
       { name: 'BSE:BHARTIARTL', displayName: 'Bharti Airtel' },
       { name: 'BSE:LT', displayName: 'Larsen & Toubro' },
