@@ -86,7 +86,7 @@ export default function LinksScreen() {
 
   // Path Finder state
   const [pathSourceOverride, setPathSourceOverride] = useState<string | null>(null);
-  const [pathTarget, setPathTarget] = useState<string>('ZOMATO');
+  const [pathTarget, setPathTarget] = useState<string>('ETERNAL');
 
   // Ripple AI state
   const [scenario, setScenario] = useState<'disruption' | 'boom'>('disruption');
@@ -177,9 +177,9 @@ export default function LinksScreen() {
   const effectiveSource = pathSourceOverride ?? stock.ticker;
   const effectiveTarget =
     pathTarget === effectiveSource
-      ? effectiveSource === 'ZOMATO'
+      ? effectiveSource === 'ETERNAL'
         ? 'RELIANCE'
-        : 'ZOMATO'
+        : 'ETERNAL'
       : pathTarget;
 
   const shortestPath = useMemo(
@@ -483,7 +483,7 @@ export default function LinksScreen() {
               <TextInput
                 value={companyQuery}
                 onChangeText={setCompanyQuery}
-                placeholder={`Jump to any of ${stocks.length} NSE companies (e.g. ZOMATO, TITAN, TRENT)...`}
+                placeholder={`Jump to any of ${stocks.length} NSE companies (e.g. ETERNAL, TITAN, TRENT)...`}
                 placeholderTextColor={colors.textMuted}
                 style={[type.bodySmall, styles.quickFilterInput, { color: colors.textPrimary }]}
                 autoCorrect={false}

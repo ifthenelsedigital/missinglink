@@ -236,8 +236,8 @@ export const INDIAN_STOCKS: IndianStock[] = [
         weight: 0.95,
       },
       {
-        ticker: 'ZOMATO',
-        name: 'Zomato Ltd.',
+        ticker: 'ETERNAL',
+        name: 'Eternal Ltd.',
         role: 'Peer',
         exposure: 'Quick Commerce Rivalry',
         relationshipDetail:
@@ -305,8 +305,8 @@ export const INDIAN_STOCKS: IndianStock[] = [
         weight: 0.85,
       },
       {
-        ticker: 'ZOMATO',
-        name: 'Zomato Ltd.',
+        ticker: 'ETERNAL',
+        name: 'Eternal Ltd.',
         role: 'Customer',
         exposure: 'EV Last-Mile Fleet',
         relationshipDetail:
@@ -498,8 +498,8 @@ export const INDIAN_STOCKS: IndianStock[] = [
         weight: 0.74,
       },
       {
-        ticker: 'ZOMATO',
-        name: 'Zomato Ltd.',
+        ticker: 'ETERNAL',
+        name: 'Eternal Ltd.',
         role: 'Customer',
         exposure: 'Co-Branded Cards & UPI',
         relationshipDetail:
@@ -977,8 +977,8 @@ export const INDIAN_STOCKS: IndianStock[] = [
     ],
   },
   {
-    ticker: 'ZOMATO',
-    name: 'Zomato Ltd.',
+    ticker: 'ETERNAL',
+    name: 'Eternal Ltd.',
     exchange: 'NSE',
     sector: 'Tech',
     industry: 'Quick Commerce & Food Tech',
@@ -999,7 +999,7 @@ export const INDIAN_STOCKS: IndianStock[] = [
     headquarters: 'Gurugram, Haryana',
     isin: 'INE758T01015',
     about:
-      "Zomato is India's leading consumer internet platform spanning food delivery, Blinkit 10-minute quick commerce, Hyperpure B2B restaurant supply, and District live events.",
+      "Eternal Ltd. (formerly Zomato) is India's leading consumer internet platform spanning food delivery, Blinkit 10-minute quick commerce, Hyperpure B2B restaurant supply, and District live events.",
     aiBrief:
       'Blinkit GOV surged >115% YoY as dark-store expansion across Tier-1 & Tier-2 Indian cities crosses 900+ hubs while maintaining contribution-margin profitability. Food delivery EBITDA margins reached 3.5%+.',
     aiRisks:
@@ -1113,8 +1113,8 @@ export const INDIAN_STOCKS: IndianStock[] = [
         weight: 0.82,
       },
       {
-        ticker: 'ZOMATO',
-        name: 'Zomato Ltd.',
+        ticker: 'ETERNAL',
+        name: 'Eternal Ltd.',
         role: 'Customer',
         exposure: 'Digital Escrow & Payments',
         relationshipDetail:

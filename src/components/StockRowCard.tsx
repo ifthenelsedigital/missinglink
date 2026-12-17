@@ -52,16 +52,6 @@ export function StockRowCard({
       </View>
 
       <View style={styles.rightCol}>
-        <View
-          style={[
-            styles.linksPill,
-            { backgroundColor: colors.accentMuted },
-          ]}
-        >
-          <Text style={[styles.linksText, { color: colors.accent }]}>
-            SPLC
-          </Text>
-        </View>
         <Ionicons
           name="chevron-forward"
           size={16}
@@ -114,14 +104,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  linksPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 9,
-  },
-  linksText: {
-    fontFamily: FontFamily.semiBold,
-    fontSize: 11.5,
   },
 });

@@ -20,7 +20,7 @@ import { IndianStock } from '../../src/data/indianStocks';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { createTypography } from '../../src/theme/typography';
 
-const RECENT_TICKERS = ['RELIANCE', 'TCS', 'TATAMOTORS', 'HAL', 'ZOMATO'];
+const RECENT_TICKERS = ['RELIANCE', 'TCS', 'TATAMOTORS', 'HAL', 'ETERNAL'];
 
 export default function SearchScreen() {
   const router = useRouter();
@@ -364,11 +364,7 @@ function SearchStockRow({
           {stock.ticker} · {stock.exchange} · {stock.sector}
         </Text>
       </View>
-      <View style={styles.priceCol}>
-        <Text style={[type.labelSmall, { color: colors.accent }]}>
-          SPLC
-        </Text>
-      </View>
+      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
     </Pressable>
   );
 }
@@ -453,9 +449,6 @@ const styles = StyleSheet.create({
   meta: {
     flex: 1,
     minWidth: 0,
-  },
-  priceCol: {
-    alignItems: 'flex-end',
   },
   emptyWrap: {
     padding: 32,

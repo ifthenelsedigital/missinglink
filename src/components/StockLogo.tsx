@@ -16,6 +16,7 @@ const LOGO_URL_MAP: Record<string, string> = {
   BAJFINANCE: 'https://s3-symbol-logo.tradingview.com/bajaj-finance--big.svg',
   SUNPHARMA: 'https://s3-symbol-logo.tradingview.com/sun-pharmaceutical--big.svg',
   LT: 'https://s3-symbol-logo.tradingview.com/larsen-and-toubro--big.svg',
+  ETERNAL: 'https://s3-symbol-logo.tradingview.com/zomato--big.svg',
   ZOMATO: 'https://s3-symbol-logo.tradingview.com/zomato--big.svg',
   ICICIBANK: 'https://s3-symbol-logo.tradingview.com/icici-bank--big.svg',
   HAL: 'https://s3-symbol-logo.tradingview.com/hindustan-aeronautics--big.svg',

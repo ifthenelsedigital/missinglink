@@ -301,7 +301,7 @@ const DEFAULT_QUOTE_GROUPS = [
     symbols: [
       { name: 'BSE:TCS', displayName: 'Tata Consultancy Services' },
       { name: 'BSE:INFY', displayName: 'Infosys' },
-      { name: 'BSE:ETERNAL', displayName: 'Eternal (Zomato)' },
+      { name: 'BSE:ETERNAL', displayName: 'Eternal Ltd.' },
     ],
   },
   {
