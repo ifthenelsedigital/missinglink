@@ -3,10 +3,10 @@ import { Platform } from 'react-native';
 import { INDIAN_STOCKS, IndianStock } from '../data/indianStocks';
 
 const NSE_LIVE_CSV_URL =
-  'https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv';
-const WEB_LOCAL_CSV_URL = '/data/nifty500.csv';
+  'https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv';
+const WEB_LOCAL_CSV_URL = '/data/nse_equities.csv';
 const GITHUB_FALLBACK_CSV_URL =
-  'https://raw.githubusercontent.com/ifthenelsedigital/missinglink/main/public/data/nifty500.csv';
+  'https://raw.githubusercontent.com/ifthenelsedigital/missinglink/main/public/data/nse_equities.csv';
 
 function parseCsvLine(line: string): string[] {
   const cols: string[] = [];
@@ -38,34 +38,59 @@ export function mapNseIndustryToSector(industry: string): string {
   const lower = clean.toLowerCase();
 
   if (!clean) return 'Equities';
-  if (lower.includes('financial')) return 'Banking & Finance';
-  if (lower.includes('information technology')) return 'IT';
-  if (lower.includes('automobile')) return 'Auto';
-  if (lower.includes('oil') || lower.includes('gas') || lower.includes('fuel')) {
+  if (lower.includes('financial') || lower.includes('finance') || lower.includes('bank')) {
+    return 'Banking & Finance';
+  }
+  if (
+    lower.includes('information technology') ||
+    lower.includes('technology') ||
+    lower.includes('software')
+  ) {
+    return 'IT';
+  }
+  if (lower.includes('auto') || lower.includes('motor')) return 'Auto';
+  if (
+    lower.includes('oil') ||
+    lower.includes('gas') ||
+    lower.includes('fuel') ||
+    lower.includes('energy')
+  ) {
     return 'Energy';
   }
-  if (lower.includes('health') || lower.includes('pharma')) return 'Pharma';
+  if (lower.includes('health') || lower.includes('pharma') || lower.includes('biotech')) {
+    return 'Pharma';
+  }
   if (
     lower.includes('capital goods') ||
     lower.includes('construction') ||
-    lower.includes('infrastructure')
+    lower.includes('infrastructure') ||
+    lower.includes('industrial') ||
+    lower.includes('manufacturing')
   ) {
     return 'Infra & Capital';
   }
-  if (lower.includes('telecom')) return 'Telecom';
-  if (lower.includes('metal') || lower.includes('mining')) return 'Metals';
+  if (lower.includes('telecom') || lower.includes('communications') || lower.includes('wireless')) {
+    return 'Telecom';
+  }
+  if (lower.includes('metal') || lower.includes('mining') || lower.includes('non-energy minerals')) {
+    return 'Metals';
+  }
   if (lower.includes('power') || lower.includes('utilit')) return 'Power';
   if (
     lower.includes('consumer') ||
     lower.includes('fmcg') ||
     lower.includes('fast moving') ||
+    lower.includes('retail') ||
+    lower.includes('food') ||
     lower.includes('textile') ||
     lower.includes('media') ||
     lower.includes('realt')
   ) {
     return 'Consumer';
   }
-  if (lower.includes('chemical') || lower.includes('fertil')) return 'Chemicals';
+  if (lower.includes('chemical') || lower.includes('fertil') || lower.includes('process industries')) {
+    return 'Chemicals';
+  }
   if (lower.includes('service') || lower.includes('transport')) return 'Services';
   return clean;
 }
@@ -126,10 +151,12 @@ export function parseNifty500Csv(csvText: string): IndianStock[] {
 
   if (lines.length < 2) return [];
 
-  const headerCols = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
-  const nameIdx = headerCols.findIndex((h) => h.includes('company'));
+  const headerCols = parseCsvLine(lines[0]).map((h) => h.toLowerCase().trim());
+  const nameIdx = headerCols.findIndex(
+    (h) => h.includes('name of company') || h.includes('company'),
+  );
   const indIdx = headerCols.findIndex((h) => h.includes('industry'));
-  const symIdx = headerCols.findIndex((h) => h.includes('symbol'));
+  const symIdx = headerCols.findIndex((h) => h === 'symbol' || h.includes('symbol'));
   const isinIdx = headerCols.findIndex((h) => h.includes('isin'));
   const logoidIdx = headerCols.findIndex((h) => h.includes('logoid'));
 
@@ -236,8 +263,8 @@ export async function loadDynamicNseDirectory(): Promise<{
           stocks,
           sourceLabel:
             url === NSE_LIVE_CSV_URL
-              ? 'NSE Live Nifty 500'
-              : 'NSE Nifty 500 Feed',
+              ? 'NSE Live Equities'
+              : 'NSE All Equities',
         };
       }
     }

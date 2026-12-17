@@ -25,7 +25,7 @@ const RECENT_TICKERS = ['RELIANCE', 'TCS', 'TATAMOTORS', 'HAL', 'ETERNAL'];
 export default function SearchScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const { stocks, sectors, getStock, hasStockInDirectory } = useStockDirectory();
+  const { stocks, sectors, getStock } = useStockDirectory();
   const type = useMemo(() => createTypography(colors), [colors]);
   const [query, setQuery] = useState('');
   const [browseTab, setBrowseTab] = useState<'directory' | 'screener'>('directory');
@@ -41,10 +41,6 @@ export default function SearchScreen() {
   );
 
   const trimmed = query.trim().toLowerCase();
-  const exactUpperTicker = query
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9&-]/g, '');
 
   const matchedStocks = useMemo(() => {
     if (!trimmed) return [];
@@ -71,8 +67,6 @@ export default function SearchScreen() {
   );
 
   const activeBtnText = isDark ? '#041918' : '#FFFFFF';
-  const showDirectOpen =
-    exactUpperTicker.length >= 2 && !hasStockInDirectory(exactUpperTicker);
 
   return (
     <SafeAreaView
@@ -258,7 +252,7 @@ export default function SearchScreen() {
                   color={colors.textMuted}
                 />
                 <Text style={[type.headlineSmall, { marginTop: 12 }]}>
-                  No match in Nifty 500 directory
+                  No matching NSE stock found
                 </Text>
                 <Text
                   style={[
@@ -266,54 +260,12 @@ export default function SearchScreen() {
                     { textAlign: 'center', marginTop: 6 },
                   ]}
                 >
-                  Open any listed BSE/NSE symbol directly with live TradingView charts and AI research.
+                  Try searching by company name, NSE symbol, sector, or ISIN.
                 </Text>
-                {showDirectOpen && (
-                  <Pressable
-                    onPress={() => router.push(`/stock/${exactUpperTicker}`)}
-                    style={[
-                      styles.directBtn,
-                      { backgroundColor: colors.accent },
-                    ]}
-                  >
-                    <Text style={[type.labelLarge, { color: activeBtnText }]}>
-                      Open {exactUpperTicker} →
-                    </Text>
-                  </Pressable>
-                )}
               </View>
             </View>
           ) : (
             <View style={styles.bodyPad}>
-              {showDirectOpen && (
-                <Pressable
-                  onPress={() => router.push(`/stock/${exactUpperTicker}`)}
-                  style={[
-                    styles.rowCard,
-                    {
-                      backgroundColor: colors.accentMuted,
-                      borderColor: colors.borderHighlight,
-                      marginBottom: 12,
-                    },
-                  ]}
-                >
-                  <StockLogo ticker={exactUpperTicker} size={36} />
-                  <View style={styles.meta}>
-                    <Text style={type.labelLarge}>
-                      Open ticker &quot;{exactUpperTicker}&quot; directly
-                    </Text>
-                    <Text style={type.bodySmall}>
-                      Load live TradingView chart, AI chat &amp; web SPLC
-                    </Text>
-                  </View>
-                  <Ionicons
-                    name="arrow-forward"
-                    size={18}
-                    color={colors.accent}
-                  />
-                </Pressable>
-              )}
-
               <Text style={[type.sectionHeader, styles.sectionTitle]}>
                 Stocks &amp; Supply Chain Matches ({matchedStocks.length})
               </Text>
@@ -461,11 +413,5 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     alignItems: 'center',
-  },
-  directBtn: {
-    marginTop: 16,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 12,
   },
 });

@@ -2,10 +2,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+const NSE_EQUITY_L_URL =
+  'https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv';
 const NSE_NIFTY500_URL =
   'https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv';
 const TV_SCANNER_URL = 'https://scanner.tradingview.com/india/scan';
-const OUT_FILE = path.join(process.cwd(), 'public', 'data', 'nifty500.csv');
+const OUT_FILE = path.join(process.cwd(), 'public', 'data', 'nse_equities.csv');
 
 const SYMBOL_ALIASES = {
   ZOMATO: 'ETERNAL',
@@ -45,7 +47,7 @@ function escapeCsvField(value) {
   return str;
 }
 
-async function fetchTradingViewLogoMap() {
+async function fetchTradingViewMetaMap() {
   const res = await fetch(TV_SCANNER_URL, {
     method: 'POST',
     headers: {
@@ -60,7 +62,7 @@ async function fetchTradingViewLogoMap() {
           right: ['NSE', 'BSE'],
         },
       ],
-      columns: ['name', 'logoid'],
+      columns: ['name', 'sector', 'industry', 'logoid'],
       range: [0, 9000],
     }),
   });
@@ -70,23 +72,64 @@ async function fetchTradingViewLogoMap() {
   }
 
   const payload = await res.json();
-  const logoMap = new Map();
+  const metaMap = new Map();
 
   for (const row of payload?.data ?? []) {
     const sym = typeof row?.d?.[0] === 'string' ? row.d[0].trim().toUpperCase() : '';
-    const logoid = typeof row?.d?.[1] === 'string' ? row.d[1].trim() : '';
-    if (!sym || !logoid) continue;
-    // Prefer NSE over BSE when duplicate symbol entries exist.
+    const sector = typeof row?.d?.[1] === 'string' ? row.d[1].trim() : '';
+    const industry = typeof row?.d?.[2] === 'string' ? row.d[2].trim() : '';
+    const logoid = typeof row?.d?.[3] === 'string' ? row.d[3].trim() : '';
+    if (!sym) continue;
+
     const isNse = typeof row?.s === 'string' && row.s.startsWith('NSE:');
-    if (isNse || !logoMap.has(sym)) {
-      logoMap.set(sym, logoid);
+    const existing = metaMap.get(sym);
+    if (!existing || isNse) {
+      metaMap.set(sym, {
+        sector: sector || existing?.sector || '',
+        industry: industry || existing?.industry || '',
+        logoid: logoid || existing?.logoid || '',
+      });
     }
   }
 
-  return logoMap;
+  return metaMap;
 }
 
-function resolveLogoId(symbol, logoMap) {
+async function fetchNifty500IndustryMap() {
+  try {
+    const res = await fetch(NSE_NIFTY500_URL, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+        Accept: 'text/csv,text/plain,*/*',
+      },
+    });
+    if (!res.ok) return new Map();
+    const csv = await res.text();
+    const lines = csv
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length < 2) return new Map();
+
+    const header = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+    const symIdx = header.findIndex((h) => h.includes('symbol'));
+    const indIdx = header.findIndex((h) => h.includes('industry'));
+    if (symIdx === -1 || indIdx === -1) return new Map();
+
+    const map = new Map();
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCsvLine(lines[i]);
+      const sym = (cols[symIdx] ?? '').trim().toUpperCase();
+      const ind = (cols[indIdx] ?? '').trim();
+      if (sym && ind) map.set(sym, ind);
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
+function getTvMeta(symbol, tvMetaMap) {
   const clean = symbol.trim().toUpperCase();
   const candidates = [
     clean,
@@ -96,65 +139,101 @@ function resolveLogoId(symbol, logoMap) {
   ].filter(Boolean);
 
   for (const candidate of candidates) {
-    const hit = logoMap.get(candidate);
+    const hit = tvMetaMap.get(candidate);
     if (hit) return hit;
+  }
+  return null;
+}
+
+function resolveLogoId(symbol, tvMetaMap) {
+  const clean = symbol.trim().toUpperCase();
+  const candidates = [
+    clean,
+    clean.replace(/-/g, '_'),
+    clean.replace(/&/g, '_'),
+    SYMBOL_ALIASES[clean],
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    const hit = tvMetaMap.get(candidate);
+    if (hit?.logoid) return hit.logoid;
   }
   return '';
 }
 
 async function main() {
-  const [nseRes, logoMap] = await Promise.all([
-    fetch(NSE_NIFTY500_URL, {
+  const [equityRes, niftyIndustryMap, tvMetaMap] = await Promise.all([
+    fetch(NSE_EQUITY_L_URL, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
         Accept: 'text/csv,text/plain,*/*',
       },
     }),
-    fetchTradingViewLogoMap(),
+    fetchNifty500IndustryMap(),
+    fetchTradingViewMetaMap(),
   ]);
 
-  if (!nseRes.ok) {
-    throw new Error(`NSE archive returned HTTP ${nseRes.status}`);
+  if (!equityRes.ok) {
+    throw new Error(`NSE EQUITY_L archive returned HTTP ${equityRes.status}`);
   }
 
-  const csv = await nseRes.text();
+  const csv = await equityRes.text();
   const lines = csv
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
-  if (
-    lines.length < 100 ||
-    !lines[0].toLowerCase().includes('company name') ||
-    !lines[0].toLowerCase().includes('symbol')
-  ) {
-    throw new Error('Unexpected CSV payload from NSE Nifty 500 endpoint.');
+  if (lines.length < 100 || !lines[0].toLowerCase().includes('symbol')) {
+    throw new Error('Unexpected CSV payload from NSE EQUITY_L endpoint.');
   }
 
-  const header = parseCsvLine(lines[0]);
-  const symIdx = header.findIndex((h) => h.toLowerCase().includes('symbol'));
-  const hasLogoCol = header.some((h) => h.toLowerCase() === 'logoid');
-  const outHeader = hasLogoCol ? header : [...header, 'LogoId'];
+  const header = parseCsvLine(lines[0]).map((h) => h.toLowerCase().trim());
+  const symIdx = header.findIndex((h) => h === 'symbol' || h.includes('symbol'));
+  const nameIdx = header.findIndex(
+    (h) => h.includes('name of company') || h.includes('company'),
+  );
+  const seriesIdx = header.findIndex((h) => h.includes('series'));
+  const isinIdx = header.findIndex((h) => h.includes('isin'));
 
-  const outLines = [outHeader.map(escapeCsvField).join(',')];
-  let matchedCount = 0;
+  if (symIdx === -1 || nameIdx === -1) {
+    throw new Error('Missing expected columns in NSE EQUITY_L header.');
+  }
+
+  const outLines = ['Company Name,Industry,Symbol,Series,ISIN Code,LogoId'];
+  let matchedLogoCount = 0;
+  let equityCount = 0;
 
   for (let i = 1; i < lines.length; i++) {
     const cols = parseCsvLine(lines[i]);
     const symbol = (cols[symIdx] ?? '').trim().toUpperCase();
-    const logoId = symbol ? resolveLogoId(symbol, logoMap) : '';
-    if (logoId) matchedCount++;
+    const companyName = (cols[nameIdx] ?? '').trim();
+    const series = seriesIdx >= 0 ? (cols[seriesIdx] ?? '').trim() : 'EQ';
+    const isin = isinIdx >= 0 ? (cols[isinIdx] ?? '').trim() : '';
 
-    const row = hasLogoCol
-      ? cols.slice(0, outHeader.length)
-      : [...cols, logoId];
-    outLines.push(row.map(escapeCsvField).join(','));
+    if (!symbol || !companyName || symbol.startsWith('DUMMY')) continue;
+
+    const tvMeta = getTvMeta(symbol, tvMetaMap);
+    const industry =
+      niftyIndustryMap.get(symbol) ||
+      tvMeta?.industry ||
+      tvMeta?.sector ||
+      'NSE Listed Equity';
+    const logoId = resolveLogoId(symbol, tvMetaMap);
+
+    if (logoId) matchedLogoCount++;
+    equityCount++;
+
+    outLines.push(
+      [companyName, industry, symbol, series, isin, logoId]
+        .map(escapeCsvField)
+        .join(','),
+    );
   }
 
   fs.mkdirSync(path.dirname(OUT_FILE), { recursive: true });
   fs.writeFileSync(OUT_FILE, `${outLines.join('\n')}\n`, 'utf8');
   console.log(
-    `Synced ${lines.length - 1} NSE Nifty 500 equities (${matchedCount} with TradingView LogoId) to ${OUT_FILE}`,
+    `Synced ${equityCount} NSE listed equities (${matchedLogoCount} with TradingView LogoId) to ${OUT_FILE}`,
   );
 }
 

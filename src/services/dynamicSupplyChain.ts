@@ -6,7 +6,7 @@ import { IndianStock, SupplyChainNode } from '../data/indianStocks';
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_API_KEY = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const SPLC_SCHEMA_VERSION = 2;
+const SPLC_SCHEMA_VERSION = 3;
 
 export interface WebSourceLink {
   title: string;
@@ -176,8 +176,11 @@ async function callGeminiSupplyChain(
   )}`;
 
   const prompt = `Identify the top 10 real NSE/BSE-listed corporate supply-chain partners and sector peers for Indian company ${stock.name} (Ticker: ${stock.ticker}, Sector: ${stock.sector}, Industry: ${stock.industry}).
+Strict accuracy rules:
+- Match each Supplier, Customer, and Peer strictly to ${stock.name}'s exact listed legal entity and core business segment (${stock.industry}).
+- Do NOT assign a competitor of a separately listed subsidiary or sister entity as a direct Peer of the parent/other group entity. For example: telecom operators (BHARTIARTL, IDEA) are Peers of Jio Platforms Limited (JPL), NOT of Reliance Industries (RELIANCE) or Jio Financial Services (JIOFIN); Reliance Power (RPOWER) peers are power producers (NTPC, TATAPOWER, ADANIPOWER), NOT telecom companies.
 Include a balanced mix of real upstream "Supplier", downstream "Customer", and direct Indian listed "Peer" companies.
-Use exact NSE stock ticker symbols (e.g. RELIANCE, TCS, TATASTEEL, LT, HDFCBANK, HAL, BEL, INFY, BHARTIARTL, MARUTI, SUNPHARMA).
+Use exact NSE stock ticker symbols (e.g. RELIANCE, JPL, BHARTIARTL, ONGC, TCS, TATASTEEL, LT, HDFCBANK, HAL, BEL, INFY, MARUTI, SUNPHARMA).
 Output strict JSON ${
     useSearchGrounding
       ? 'array of objects'

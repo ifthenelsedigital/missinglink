@@ -57,7 +57,7 @@ export function StockDirectoryProvider({
 }) {
   const [stocks, setStocks] = useState<IndianStock[]>(INDIAN_STOCKS);
   const [loading, setLoading] = useState<boolean>(true);
-  const [sourceLabel, setSourceLabel] = useState<string>('NSE Nifty 500');
+  const [sourceLabel, setSourceLabel] = useState<string>('NSE All Equities');
   const [supplyChainOverrides, setSupplyChainOverrides] = useState<
     Record<string, SupplyChainNode[]>
   >({});

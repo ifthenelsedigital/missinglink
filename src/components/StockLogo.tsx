@@ -13,6 +13,7 @@ const LOGO_URL_MAP: Record<string, string> = {
   HDFCBANK: 'https://s3-symbol-logo.tradingview.com/hdfc-bank--big.svg',
   INFY: 'https://s3-symbol-logo.tradingview.com/infosys--big.svg',
   BHARTIARTL: 'https://s3-symbol-logo.tradingview.com/airtel--big.svg',
+  JPL: 'https://s3-symbol-logo.tradingview.com/jio-platforms--big.svg',
   BAJFINANCE: 'https://s3-symbol-logo.tradingview.com/bajaj-finance--big.svg',
   SUNPHARMA: 'https://s3-symbol-logo.tradingview.com/sun-pharmaceutical--big.svg',
   LT: 'https://s3-symbol-logo.tradingview.com/larsen-and-toubro--big.svg',
