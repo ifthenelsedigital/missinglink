@@ -17,6 +17,7 @@ import {
 import { MLPalette } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { FontFamily } from '../theme/typography';
+import { StockLogo } from './StockLogo';
 
 export type RoleFilter = 'All' | 'Supplier' | 'Customer' | 'Peer';
 
@@ -68,6 +69,7 @@ export function SupplyChainGraph({
   roleFilter = 'All',
   selectedTicker,
   onNodeTap,
+  onCenterTap,
   height = 350,
   showZoomControls = false,
 }: {
@@ -75,6 +77,7 @@ export function SupplyChainGraph({
   roleFilter?: RoleFilter;
   selectedTicker?: string | null;
   onNodeTap?: (node: SupplyChainNode) => void;
+  onCenterTap?: () => void;
   height?: number;
   showZoomControls?: boolean;
 }) {
@@ -123,13 +126,13 @@ export function SupplyChainGraph({
 
   const isCompact = canvasW < 470;
   const sideCardW = isCompact
-    ? Math.max(96, canvasW * 0.28)
-    : Math.min(170, canvasW * 0.28);
+    ? Math.max(106, canvasW * 0.29)
+    : Math.min(184, canvasW * 0.3);
   const centerCardW = isCompact
-    ? Math.max(100, canvasW * 0.28)
-    : Math.min(162, canvasW * 0.26);
-  const sideCardH = 58;
-  const centerCardH = 78;
+    ? Math.max(104, canvasW * 0.28)
+    : Math.min(164, canvasW * 0.26);
+  const sideCardH = 60;
+  const centerCardH = 88;
 
   const leftCenterX = sideCardW * 0.5 + (isCompact ? 8 : 20);
   const rightCenterX = canvasW - sideCardW * 0.5 - (isCompact ? 8 : 20);
@@ -262,8 +265,9 @@ export function SupplyChainGraph({
       </Svg>
 
       {/* Center Target Company Node */}
-      <View
-        style={[
+      <Pressable
+        onPress={onCenterTap}
+        style={({ pressed }) => [
           styles.centerNode,
           {
             left: centerPt.x - centerCardW * 0.5,
@@ -271,15 +275,21 @@ export function SupplyChainGraph({
             width: centerCardW,
             height: centerCardH,
             backgroundColor: colors.accent,
+            borderWidth: selectedTicker === stock.ticker ? 2 : 0,
+            borderColor: centerTextColor,
+            transform: [{ scale: pressed && onCenterTap ? 0.97 : 1 }],
           },
         ]}
       >
-        <Text
-          style={[styles.centerTicker, { color: centerTextColor }]}
-          numberOfLines={1}
-        >
-          {stock.ticker}
-        </Text>
+        <View style={styles.centerTopRow}>
+          <StockLogo ticker={stock.ticker} size={22} />
+          <Text
+            style={[styles.centerTicker, { color: centerTextColor }]}
+            numberOfLines={1}
+          >
+            {stock.ticker}
+          </Text>
+        </View>
         <Text
           style={[styles.centerPrice, { color: centerTextColor }]}
           numberOfLines={1}
@@ -294,7 +304,7 @@ export function SupplyChainGraph({
         >
           {stock.supplyChain.length} links
         </Text>
-      </View>
+      </Pressable>
 
       {/* Upstream Suppliers */}
       {suppliers.map((node, i) => (
@@ -432,7 +442,7 @@ function NodeCard({
       ]}
     >
       <View style={styles.nodeHeader}>
-        <View style={[styles.dot, { backgroundColor: dotColor }]} />
+        <StockLogo ticker={node.ticker} size={compact ? 18 : 20} />
         <Text
           style={[
             styles.nodeTicker,
@@ -442,17 +452,20 @@ function NodeCard({
         >
           {node.ticker}
         </Text>
-        <Text
-          style={[
-            styles.nodePct,
-            {
-              color: dotColor,
-              fontSize: compact ? 8.5 : 9.5,
-            },
-          ]}
-        >
-          {node.role}
-        </Text>
+        <View style={[styles.dot, { backgroundColor: dotColor }]} />
+        {!compact && (
+          <Text
+            style={[
+              styles.nodePct,
+              {
+                color: dotColor,
+                fontSize: 9.5,
+              },
+            ]}
+          >
+            {node.role}
+          </Text>
+        )}
       </View>
       <Text
         style={[
@@ -503,9 +516,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  centerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   centerTicker: {
     fontFamily: FontFamily.numBold,
-    fontSize: 14,
+    fontSize: 13.5,
   },
   centerPrice: {
     fontFamily: FontFamily.numBold,

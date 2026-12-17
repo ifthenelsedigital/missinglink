@@ -7,16 +7,20 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BrokerTradeSheet } from '../../src/components/BrokerTradeSheet';
 import { FormattedAiText } from '../../src/components/FormattedAiText';
 import { MissingLinkLogo } from '../../src/components/MissingLinkLogo';
 import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
+import { StockLogo } from '../../src/components/StockLogo';
 import { RoleFilter, SupplyChainGraph } from '../../src/components/SupplyChainGraph';
 import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
+import { TradingViewSymbolOverview } from '../../src/components/TradingViewWidget';
 import {
   getStockByTicker,
   hasStock,
@@ -25,6 +29,7 @@ import {
 } from '../../src/data/indianStocks';
 import {
   GeminiResearchResult,
+  generateStockResearchBrief,
   generateSupplyChainImpactAnalysis,
 } from '../../src/services/geminiResearch';
 import { useTheme } from '../../src/theme/ThemeContext';
@@ -44,6 +49,8 @@ export default function LinksScreen() {
   const params = useLocalSearchParams<{ ticker?: string; mode?: string }>();
   const { colors, isDark } = useTheme();
   const type = useMemo(() => createTypography(colors), [colors]);
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 960;
 
   const initialTicker =
     typeof params.ticker === 'string' && hasStock(params.ticker)
@@ -57,6 +64,12 @@ export default function LinksScreen() {
   const [spotlightTicker, setSpotlightTicker] = useState<string>('TATAMOTORS');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('All');
   const [selectedNodeTicker, setSelectedNodeTicker] = useState<string | null>(null);
+  const [inspectedTicker, setInspectedTicker] = useState<string | null>(null);
+  const [tradeSheetOpen, setTradeSheetOpen] = useState(false);
+  const [panelAiLoading, setPanelAiLoading] = useState(false);
+  const [panelAiByTicker, setPanelAiByTicker] = useState<
+    Record<string, GeminiResearchResult>
+  >({});
   const [trail, setTrail] = useState<string[]>([initialTicker]);
 
   // Path Finder state
@@ -94,6 +107,13 @@ export default function LinksScreen() {
     stock.supplyChain[0] ??
     null;
 
+  const activeInspectedTicker =
+    inspectedTicker ?? selectedNode?.ticker ?? stock.ticker;
+  const inspectedStock = getStockByTicker(activeInspectedTicker);
+  const inspectedLinkNode =
+    stock.supplyChain.find((n) => n.ticker === inspectedStock.ticker) ?? null;
+  const currentPanelAi = panelAiByTicker[inspectedStock.ticker] ?? null;
+
   const rankedNodes = useMemo(() => {
     const base =
       roleFilter === 'All'
@@ -126,7 +146,9 @@ export default function LinksScreen() {
   const focusStock = (ticker: string, pushTrail = true) => {
     const next = getStockByTicker(ticker);
     setRoleFilter('All');
-    setSelectedNodeTicker(next.supplyChain[0]?.ticker ?? null);
+    const nextFirst = next.supplyChain[0]?.ticker ?? null;
+    setSelectedNodeTicker(nextFirst);
+    setInspectedTicker(nextFirst ?? next.ticker);
     setPathSourceOverride(null);
     if (pushTrail) {
       setTrail((prev) => {
@@ -151,6 +173,13 @@ export default function LinksScreen() {
     const nextTarget = effectiveSource;
     setPathSourceOverride(nextSource);
     setPathTarget(nextTarget);
+  };
+
+  const handleRunPanelAi = async () => {
+    setPanelAiLoading(true);
+    const result = await generateStockResearchBrief(inspectedStock);
+    setPanelAiByTicker((prev) => ({ ...prev, [inspectedStock.ticker]: result }));
+    setPanelAiLoading(false);
   };
 
   const handleRunGeminiImpact = async () => {
@@ -208,7 +237,7 @@ export default function LinksScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <ResponsiveContainer>
+        <ResponsiveContainer maxWidth={1320}>
           {/* Supply Chain Spotlight */}
           <View style={[styles.padH, { paddingTop: 14 }]}>
             <Text style={[type.sectionHeader, { marginBottom: 8 }]}>
@@ -331,7 +360,10 @@ export default function LinksScreen() {
                   {spotlightStock.supplyChain.slice(0, 5).map((node) => (
                     <Pressable
                       key={`spnode-${node.ticker}`}
-                      onPress={() => router.push(`/stock/${node.ticker}`)}
+                      onPress={() => {
+                        setSelectedNodeTicker(node.ticker);
+                        setInspectedTicker(node.ticker);
+                      }}
                       style={[
                         styles.miniNodePill,
                         {
@@ -525,7 +557,9 @@ export default function LinksScreen() {
             </View>
           </View>
 
-          {activeMode === 'graph' && (
+          <View style={isDesktop ? styles.splitRow : undefined}>
+            <View style={isDesktop ? styles.leftPane : undefined}>
+              {activeMode === 'graph' && (
             <>
               {/* Graph Summary Bar */}
               <View style={[styles.padH, styles.summaryRow]}>
@@ -645,8 +679,15 @@ export default function LinksScreen() {
                   <SupplyChainGraph
                     stock={stock}
                     roleFilter={roleFilter}
-                    selectedTicker={selectedNode?.ticker}
-                    onNodeTap={(node) => setSelectedNodeTicker(node.ticker)}
+                    selectedTicker={inspectedStock.ticker}
+                    onNodeTap={(node) => {
+                      setSelectedNodeTicker(node.ticker);
+                      setInspectedTicker(node.ticker);
+                    }}
+                    onCenterTap={() => {
+                      setSelectedNodeTicker(null);
+                      setInspectedTicker(stock.ticker);
+                    }}
                     height={350}
                     showZoomControls
                   />
@@ -657,7 +698,7 @@ export default function LinksScreen() {
                       { color: colors.textMuted },
                     ]}
                   >
-                    Tap any node to inspect supply dependency · Use +/- to zoom
+                    Tap any node to open its live stock card on the right · Use +/- to zoom
                   </Text>
                 </View>
               </View>
@@ -800,13 +841,16 @@ export default function LinksScreen() {
                 </Text>
                 <View style={styles.tableGap}>
                   {rankedNodes.map((node, idx) => {
-                    const selected = selectedNode?.ticker === node.ticker;
+                    const selected = inspectedStock.ticker === node.ticker;
                     const color = roleColor(node.role);
                     const pct = Math.round(node.weight * 100);
                     return (
                       <Pressable
                         key={`${node.ticker}-${idx}`}
-                        onPress={() => setSelectedNodeTicker(node.ticker)}
+                        onPress={() => {
+                          setSelectedNodeTicker(node.ticker);
+                          setInspectedTicker(node.ticker);
+                        }}
                         style={[
                           styles.tableRow,
                           {
@@ -817,6 +861,7 @@ export default function LinksScreen() {
                           },
                         ]}
                       >
+                        <StockLogo ticker={node.ticker} size={28} />
                         <View
                           style={[styles.dot, { backgroundColor: color }]}
                         />
@@ -1030,20 +1075,27 @@ export default function LinksScreen() {
                     {shortestPath.map((step, idx) => {
                       const badgeCol = roleColor(step.role);
                       return (
-                        <View
+                        <Pressable
                           key={`${step.fromTicker}-${step.toTicker}-${idx}`}
+                          onPress={() => setInspectedTicker(step.toTicker)}
                           style={[
                             styles.inspectorCard,
                             {
                               backgroundColor: colors.surface,
-                              borderColor: colors.border,
+                              borderColor:
+                                inspectedStock.ticker === step.toTicker
+                                  ? badgeCol
+                                  : colors.border,
                             },
                           ]}
                         >
                           <View style={styles.pathStepTop}>
-                            <Text style={[type.labelLarge, { color: colors.accent }]}>
-                              Hop {idx + 1}: {step.fromTicker} → {step.toTicker}
-                            </Text>
+                            <View style={styles.pathStepTitleGroup}>
+                              <StockLogo ticker={step.toTicker} size={28} />
+                              <Text style={[type.labelLarge, { color: colors.accent }]}>
+                                Hop {idx + 1}: {step.fromTicker} → {step.toTicker}
+                              </Text>
+                            </View>
                             <View
                               style={[
                                 styles.roleBadge,
@@ -1108,7 +1160,7 @@ export default function LinksScreen() {
                               </Text>
                             </Pressable>
                           </View>
-                        </View>
+                        </Pressable>
                       );
                     })}
                   </View>
@@ -1281,16 +1333,20 @@ export default function LinksScreen() {
                   return (
                     <Pressable
                       key={`${item.tier}-${item.ticker}`}
-                      onPress={() => router.push(`/stock/${item.ticker}`)}
+                      onPress={() => setInspectedTicker(item.ticker)}
                       style={[
                         styles.inspectorCard,
                         {
                           backgroundColor: colors.surface,
-                          borderColor: colors.border,
+                          borderColor:
+                            inspectedStock.ticker === item.ticker
+                              ? sevColor
+                              : colors.border,
                         },
                       ]}
                     >
                       <View style={styles.rippleTop}>
+                        <StockLogo ticker={item.ticker} size={24} />
                         <View
                           style={[
                             styles.roleBadge,
@@ -1349,8 +1405,197 @@ export default function LinksScreen() {
               </View>
             </View>
           )}
+            </View>
+
+            {/* Right-Side Selected Stock Inspector Panel */}
+            <View style={isDesktop ? styles.rightPane : styles.stackedRightPane}>
+              <View
+                style={[
+                  styles.inspectorCard,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View style={styles.rightStockHeader}>
+                  <StockLogo ticker={inspectedStock.ticker} size={40} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={type.headlineSmall} numberOfLines={1}>
+                      {inspectedStock.name}
+                    </Text>
+                    <Text style={type.bodySmall} numberOfLines={1}>
+                      {inspectedStock.ticker} · {inspectedStock.exchange} ·{' '}
+                      {inspectedStock.sector}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.rightBadgeRow}>
+                  <View
+                    style={[
+                      styles.roleBadge,
+                      {
+                        backgroundColor: inspectedLinkNode
+                          ? `${roleColor(inspectedLinkNode.role)}22`
+                          : colors.accentMuted,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        type.labelSmall,
+                        {
+                          color: inspectedLinkNode
+                            ? roleColor(inspectedLinkNode.role)
+                            : colors.accent,
+                        },
+                      ]}
+                    >
+                      {inspectedLinkNode
+                        ? `${inspectedLinkNode.role} · ${Math.round(
+                            inspectedLinkNode.weight * 100,
+                          )}% tie`
+                        : 'Focal Company'}
+                    </Text>
+                  </View>
+                  <Text style={[type.bodySmall, { color: colors.textMuted }]}>
+                    {inspectedStock.isin}
+                  </Text>
+                </View>
+
+                {inspectedLinkNode && (
+                  <View style={{ marginTop: 8 }}>
+                    <Text style={[type.bodySmall, { color: colors.textSecondary }]}>
+                      {inspectedLinkNode.relationshipDetail}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={{ marginTop: 12 }}>
+                  <TradingViewSymbolOverview
+                    ticker={inspectedStock.ticker}
+                    name={inspectedStock.name}
+                    height={265}
+                  />
+                </View>
+
+                <View
+                  style={[
+                    styles.geminiBox,
+                    {
+                      backgroundColor: isDark
+                        ? colors.surfaceElevated
+                        : colors.accentMuted,
+                      borderColor: colors.borderHighlight,
+                    },
+                  ]}
+                >
+                  <View style={styles.geminiHeader}>
+                    <Ionicons
+                      name="sparkles"
+                      size={14}
+                      color={colors.accent}
+                    />
+                    <Text style={[type.labelMedium, { flex: 1 }]}>
+                      {inspectedStock.researchFocus}
+                    </Text>
+                  </View>
+                  <View style={{ marginTop: 6 }}>
+                    {currentPanelAi?.ok ? (
+                      <FormattedAiText text={currentPanelAi.text} />
+                    ) : (
+                      <Text style={type.bodySmall}>
+                        {inspectedStock.aiBrief}
+                      </Text>
+                    )}
+                  </View>
+                  <Pressable
+                    onPress={handleRunPanelAi}
+                    disabled={panelAiLoading}
+                    style={[
+                      styles.panelAiBtn,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.borderHighlight,
+                        opacity: panelAiLoading ? 0.7 : 1,
+                      },
+                    ]}
+                  >
+                    {panelAiLoading ? (
+                      <ActivityIndicator size="small" color={colors.accent} />
+                    ) : (
+                      <Ionicons
+                        name="sparkles"
+                        size={13}
+                        color={colors.accent}
+                      />
+                    )}
+                    <Text style={[type.labelSmall, { color: colors.accent }]}>
+                      {panelAiLoading
+                        ? 'Analyzing with Missing Link AI...'
+                        : currentPanelAi?.ok
+                        ? 'Refresh Missing Link AI'
+                        : 'Analyze with Missing Link AI'}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.rightActionsRow}>
+                  {inspectedStock.ticker !== stock.ticker && (
+                    <Pressable
+                      onPress={() => focusStock(inspectedStock.ticker, true)}
+                      style={[
+                        styles.secondaryBtn,
+                        { borderColor: colors.borderHighlight },
+                      ]}
+                    >
+                      <Ionicons
+                        name="locate-outline"
+                        size={15}
+                        color={colors.accent}
+                      />
+                      <Text style={[type.labelSmall, { color: colors.accent }]}>
+                        Focus Graph
+                      </Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    onPress={() =>
+                      router.push(`/stock/${inspectedStock.ticker}`)
+                    }
+                    style={[
+                      styles.secondaryBtn,
+                      { borderColor: colors.borderHighlight },
+                    ]}
+                  >
+                    <Text style={[type.labelSmall, { color: colors.accent }]}>
+                      Full Stock
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setTradeSheetOpen(true)}
+                    style={[
+                      styles.primaryBtn,
+                      { backgroundColor: colors.accent },
+                    ]}
+                  >
+                    <Text style={[type.labelSmall, { color: activeBtnText }]}>
+                      Buy / Sell
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </View>
         </ResponsiveContainer>
       </ScrollView>
+
+      <BrokerTradeSheet
+        visible={tradeSheetOpen}
+        stock={inspectedStock}
+        onClose={() => setTradeSheetOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -1582,6 +1827,13 @@ const styles = StyleSheet.create({
     gap: 8,
     flexWrap: 'wrap',
   },
+  pathStepTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
   pathStepActions: {
     flexDirection: 'row',
     gap: 8,
@@ -1698,5 +1950,50 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
+  },
+  splitRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
+    paddingRight: 16,
+  },
+  leftPane: {
+    flex: 1.35,
+    minWidth: 0,
+  },
+  rightPane: {
+    width: 390,
+  },
+  stackedRightPane: {
+    paddingHorizontal: 16,
+    marginTop: 18,
+  },
+  rightStockHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  rightBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    gap: 8,
+  },
+  panelAiBtn: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  rightActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 14,
   },
 });
