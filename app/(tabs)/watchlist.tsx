@@ -167,10 +167,7 @@ export default function WatchlistScreen() {
                             {stock.name}
                           </Text>
                           <Text style={type.bodySmall} numberOfLines={1}>
-                            {stock.ticker} · {stock.sector} ·{' '}
-                            {stock.supplyChain.length > 0
-                              ? `${stock.supplyChain.length} links`
-                              : 'Live SPLC'}
+                            {stock.ticker} · {stock.sector}
                           </Text>
                           <Text
                             style={[

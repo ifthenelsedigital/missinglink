@@ -16,7 +16,7 @@ import { MissingLinkLogo } from '../../src/components/MissingLinkLogo';
 import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
 import { StockRowCard } from '../../src/components/StockRowCard';
 import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
-import { TradingViewIndianIndices } from '../../src/components/TradingViewWidget';
+import { IndianMarketIndicesBar } from '../../src/components/IndianMarketIndicesBar';
 import { useAuth } from '../../src/context/AuthContext';
 import { useStockDirectory } from '../../src/context/StockDirectoryContext';
 import { useTheme } from '../../src/theme/ThemeContext';
@@ -138,7 +138,7 @@ export default function HomeScreen() {
             </Pressable>
 
             <View style={{ marginTop: 12 }}>
-              <TradingViewIndianIndices height={104} />
+              <IndianMarketIndicesBar />
             </View>
           </View>
 

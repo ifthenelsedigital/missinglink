@@ -290,7 +290,7 @@ export default function StockDetailScreen() {
                     },
                   ]}
                 >
-                  Supply Links ({stock.supplyChain.length})
+                  Supply Links
                 </Text>
               </Pressable>
               <Pressable

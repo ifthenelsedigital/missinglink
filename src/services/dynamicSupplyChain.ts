@@ -6,6 +6,7 @@ import { IndianStock, SupplyChainNode } from '../data/indianStocks';
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_API_KEY = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SPLC_SCHEMA_VERSION = 2;
 
 export interface WebSourceLink {
   title: string;
@@ -99,7 +100,7 @@ function normalizeNodes(
     });
   }
 
-  return out.slice(0, 7);
+  return out.slice(0, 10);
 }
 
 function extractTextAndSources(data: unknown): {
@@ -174,7 +175,7 @@ async function callGeminiSupplyChain(
     GEMINI_API_KEY,
   )}`;
 
-  const prompt = `Identify 5 to 6 real NSE/BSE-listed corporate supply-chain partners and sector peers for Indian company ${stock.name} (Ticker: ${stock.ticker}, Sector: ${stock.sector}, Industry: ${stock.industry}).
+  const prompt = `Identify the top 10 real NSE/BSE-listed corporate supply-chain partners and sector peers for Indian company ${stock.name} (Ticker: ${stock.ticker}, Sector: ${stock.sector}, Industry: ${stock.industry}).
 Include a balanced mix of real upstream "Supplier", downstream "Customer", and direct Indian listed "Peer" companies.
 Use exact NSE stock ticker symbols (e.g. RELIANCE, TCS, TATASTEEL, LT, HDFCBANK, HAL, BEL, INFY, BHARTIARTL, MARUTI, SUNPHARMA).
 Output strict JSON ${
@@ -186,10 +187,10 @@ Output strict JSON ${
   const body: Record<string, unknown> = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: useSearchGrounding
-      ? { temperature: 0.2, maxOutputTokens: 900 }
+      ? { temperature: 0.2, maxOutputTokens: 1600 }
       : {
           temperature: 0.2,
-          maxOutputTokens: 900,
+          maxOutputTokens: 1600,
           responseMimeType: 'application/json',
           responseSchema: SUPPLY_CHAIN_SCHEMA,
         },
@@ -238,6 +239,7 @@ export async function fetchDynamicSupplyChain(
         const snap = await getDoc(doc(firebaseDb, 'supplyChains', cleanTicker));
         if (snap.exists()) {
           const d = snap.data() as {
+            schemaVersion?: number;
             nodes?: unknown;
             updatedAt?: { toMillis?: () => number };
             sources?: WebSourceLink[];
@@ -247,7 +249,11 @@ export async function fetchDynamicSupplyChain(
               ? Date.now() - d.updatedAt.toMillis()
               : 0;
           const cachedNodes = normalizeNodes(d.nodes, cleanTicker);
-          if (cachedNodes.length >= 2 && age < CACHE_TTL_MS) {
+          if (
+            d.schemaVersion === SPLC_SCHEMA_VERSION &&
+            cachedNodes.length >= 2 &&
+            age < CACHE_TTL_MS
+          ) {
             const res: DynamicSupplyChainResult = {
               ok: true,
               nodes: cachedNodes,
@@ -305,6 +311,7 @@ export async function fetchDynamicSupplyChain(
           doc(firebaseDb, 'supplyChains', cleanTicker),
           {
             ticker: cleanTicker,
+            schemaVersion: SPLC_SCHEMA_VERSION,
             nodes: live.nodes,
             sources: live.sources,
             source: 'live_web',

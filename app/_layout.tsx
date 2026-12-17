@@ -1,5 +1,6 @@
 // app/_layout.tsx
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Platform } from 'react-native';
 import {
   DMSans_500Medium,
   DMSans_600SemiBold,
@@ -43,6 +44,25 @@ function RootStack() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (document.getElementById('ml-web-input-reset')) return;
+    const styleEl = document.createElement('style');
+    styleEl.id = 'ml-web-input-reset';
+    styleEl.textContent = `
+      input, textarea, select, [contenteditable="true"] {
+        outline: none !important;
+        box-shadow: none !important;
+      }
+      input:focus, textarea:focus, select:focus, [contenteditable="true"]:focus,
+      input:focus-visible, textarea:focus-visible, select:focus-visible {
+        outline: none !important;
+        box-shadow: none !important;
+      }
+    `;
+    document.head.appendChild(styleEl);
+  }, []);
+
   useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,

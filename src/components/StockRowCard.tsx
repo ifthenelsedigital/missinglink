@@ -59,9 +59,7 @@ export function StockRowCard({
           ]}
         >
           <Text style={[styles.linksText, { color: colors.accent }]}>
-            {stock.supplyChain.length > 0
-              ? `${stock.supplyChain.length} links`
-              : 'Live SPLC'}
+            SPLC
           </Text>
         </View>
         <Ionicons

@@ -1,5 +1,5 @@
 // app/(tabs)/search.tsx
-import React, { useMemo, useState } from 'react';
+import React, { ComponentRef, useCallback, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
 import { StockLogo } from '../../src/components/StockLogo';
@@ -29,6 +29,16 @@ export default function SearchScreen() {
   const type = useMemo(() => createTypography(colors), [colors]);
   const [query, setQuery] = useState('');
   const [browseTab, setBrowseTab] = useState<'directory' | 'screener'>('directory');
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setTimeout(() => {
+        inputRef.current?.focus();
+      }, 60);
+      return () => clearTimeout(timer);
+    }, []),
+  );
 
   const trimmed = query.trim().toLowerCase();
   const exactUpperTicker = query
@@ -81,7 +91,8 @@ export default function SearchScreen() {
       >
         <ResponsiveContainer>
           <View style={styles.headerRow}>
-            <View
+            <Pressable
+              onPress={() => inputRef.current?.focus()}
               style={[
                 styles.inputWrap,
                 { backgroundColor: colors.surfaceElevated },
@@ -89,11 +100,13 @@ export default function SearchScreen() {
             >
               <Ionicons name="search" size={18} color={colors.textMuted} />
               <TextInput
+                ref={inputRef}
                 value={query}
                 onChangeText={setQuery}
                 placeholder={`Search ${stocks.length} NSE stocks, partners, sectors...`}
                 placeholderTextColor={colors.textMuted}
                 style={[type.bodyMedium, styles.input]}
+                autoFocus
                 autoCorrect={false}
                 autoCapitalize="characters"
               />
@@ -106,7 +119,7 @@ export default function SearchScreen() {
                   />
                 </Pressable>
               )}
-            </View>
+            </Pressable>
             <ThemeToggleButton compact />
           </View>
         </ResponsiveContainer>
@@ -353,9 +366,7 @@ function SearchStockRow({
       </View>
       <View style={styles.priceCol}>
         <Text style={[type.labelSmall, { color: colors.accent }]}>
-          {stock.supplyChain.length > 0
-            ? `${stock.supplyChain.length} links`
-            : 'Live SPLC'}
+          SPLC
         </Text>
       </View>
     </Pressable>
