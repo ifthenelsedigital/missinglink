@@ -76,6 +76,7 @@ export function createDynamicStockRecord(
   sector?: string,
   industry?: string,
   isin?: string,
+  logoUrl?: string,
 ): IndianStock {
   const cleanTicker = ticker.trim().toUpperCase();
   const cleanName = name?.trim() || cleanTicker;
@@ -108,6 +109,7 @@ export function createDynamicStockRecord(
     aiBrief: `${cleanName} operates in India's ${cleanIndustry} segment. Open Missing Link AI or fetch its live supply-chain map to inspect corporate dependencies.`,
     aiRisks: `Monitor quarterly margin progression, sector demand cycles, and key supplier/customer concentration across ${cleanIndustry}.`,
     researchFocus: cleanIndustry,
+    logoUrl,
     sparkline1D: [],
     sparkline1W: [],
     sparkline1M: [],
@@ -129,6 +131,7 @@ export function parseNifty500Csv(csvText: string): IndianStock[] {
   const indIdx = headerCols.findIndex((h) => h.includes('industry'));
   const symIdx = headerCols.findIndex((h) => h.includes('symbol'));
   const isinIdx = headerCols.findIndex((h) => h.includes('isin'));
+  const logoidIdx = headerCols.findIndex((h) => h.includes('logoid'));
 
   if (symIdx === -1 || nameIdx === -1) return [];
 
@@ -144,6 +147,12 @@ export function parseNifty500Csv(csvText: string): IndianStock[] {
     const companyName = (cols[nameIdx] ?? '').trim();
     const industry = indIdx >= 0 ? (cols[indIdx] ?? '').trim() : '';
     const isin = isinIdx >= 0 ? (cols[isinIdx] ?? '').trim() : '';
+    const logoId = logoidIdx >= 0 ? (cols[logoidIdx] ?? '').trim() : '';
+    const resolvedLogoUrl = logoId
+      ? `https://s3-symbol-logo.tradingview.com/${logoId}--big.svg`
+      : isin.startsWith('INE')
+        ? `https://company-logo.shareperks.in/logo/${isin}/icon.svg`
+        : undefined;
 
     if (!symbol || !companyName || symbol.startsWith('DUMMY')) continue;
 
@@ -152,6 +161,7 @@ export function parseNifty500Csv(csvText: string): IndianStock[] {
       parsedMap.set(symbol, {
         ...existing,
         isin: isin || existing.isin,
+        logoUrl: resolvedLogoUrl || existing.logoUrl,
       });
     } else {
       parsedMap.set(
@@ -162,6 +172,7 @@ export function parseNifty500Csv(csvText: string): IndianStock[] {
           mapNseIndustryToSector(industry),
           industry,
           isin,
+          resolvedLogoUrl,
         ),
       );
     }

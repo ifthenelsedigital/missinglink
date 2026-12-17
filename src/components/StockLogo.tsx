@@ -1,7 +1,8 @@
 // src/components/StockLogo.tsx
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { SvgUri } from 'react-native-svg';
+import { useStockDirectory } from '../context/StockDirectoryContext';
 import { useTheme } from '../theme/ThemeContext';
 import { FontFamily } from '../theme/typography';
 
@@ -41,22 +42,53 @@ function deriveTradingViewLogoUrl(name?: string): string | null {
 export function StockLogo({
   ticker,
   name,
+  isin,
+  logoUrl,
   size = 40,
 }: {
   ticker: string;
   name?: string;
+  isin?: string;
+  logoUrl?: string;
   size?: number;
 }) {
   const { colors } = useTheme();
+  const { getStock, hasStockInDirectory } = useStockDirectory();
   const cleanTicker = ticker.trim().toUpperCase();
-  const uri = LOGO_URL_MAP[cleanTicker] ?? deriveTradingViewLogoUrl(name);
-  const [failedTicker, setFailedTicker] = useState<string | null>(null);
+  const dirStock = hasStockInDirectory(cleanTicker) ? getStock(cleanTicker) : null;
+  const resolvedName = name ?? dirStock?.name;
+  const resolvedIsin = (isin ?? dirStock?.isin)?.trim().toUpperCase();
+
+  const candidates = useMemo(() => {
+    const urls = [
+      logoUrl ?? dirStock?.logoUrl,
+      LOGO_URL_MAP[cleanTicker],
+      resolvedIsin?.startsWith('INE')
+        ? `https://company-logo.shareperks.in/logo/${resolvedIsin}/icon.svg`
+        : null,
+      deriveTradingViewLogoUrl(resolvedName),
+    ].filter((u): u is string => Boolean(u));
+
+    return Array.from(new Set(urls));
+  }, [cleanTicker, dirStock?.logoUrl, logoUrl, resolvedIsin, resolvedName]);
+
+  const attemptKey = `${cleanTicker}:${candidates.length}`;
+  const [attemptByKey, setAttemptByKey] = useState<Record<string, number>>({});
+  const attemptIndex = attemptByKey[attemptKey] ?? 0;
+  const uri = candidates[attemptIndex] ?? null;
 
   const badgeText =
     cleanTicker.length > 3 ? cleanTicker.slice(0, 3) : cleanTicker;
   const radius = size / 2;
 
-  if (!uri || failedTicker === cleanTicker) {
+  const handleError = () => {
+    setAttemptByKey((prev) => ({
+      ...prev,
+      [attemptKey]: (prev[attemptKey] ?? 0) + 1,
+    }));
+  };
+
+  if (!uri) {
     return (
       <View
         style={[
@@ -98,17 +130,19 @@ export function StockLogo({
     >
       {Platform.OS === 'web' ? (
         <Image
+          key={uri}
           source={{ uri }}
           style={{ width: size, height: size }}
           resizeMode="cover"
-          onError={() => setFailedTicker(cleanTicker)}
+          onError={handleError}
         />
       ) : (
         <SvgUri
+          key={uri}
           uri={uri}
           width={size}
           height={size}
-          onError={() => setFailedTicker(cleanTicker)}
+          onError={handleError}
         />
       )}
     </View>
