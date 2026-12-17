@@ -1,4 +1,6 @@
 // src/services/geminiResearch.ts
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { firebaseDb } from '../config/firebase';
 import { IndianStock } from '../data/indianStocks';
 import {
   getSupplyChainSummary,
@@ -14,6 +16,12 @@ import {
 
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_API_KEY = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
+const BRIEF_CACHE_TTL_MS = 72 * 60 * 60 * 1000;
+const BRIEF_SCHEMA_VERSION = 1;
+
+function toFirestoreDocId(cacheKey: string): string {
+  return cacheKey.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
+}
 
 export const isGeminiConfigured = GEMINI_API_KEY.length > 0;
 
@@ -87,7 +95,60 @@ async function callStructuredResearch(
   userPrompt: string,
   stock: IndianStock,
   scenario?: 'disruption' | 'boom',
+  forceRefresh = false,
 ): Promise<GeminiResearchResult> {
+  if (!forceRefresh) {
+    const cached = responseCache.get(cacheKey);
+    if (cached) {
+      return {
+        ...cached,
+        cached: true,
+      };
+    }
+
+    if (firebaseDb) {
+      try {
+        const snap = await getDoc(
+          doc(firebaseDb, 'aiBriefs', toFirestoreDocId(cacheKey)),
+        );
+        if (snap.exists()) {
+          const d = snap.data() as {
+            schemaVersion?: number;
+            model?: string;
+            structured?: unknown;
+            updatedAt?: { toMillis?: () => number };
+          };
+          const age =
+            d.updatedAt?.toMillis !== undefined
+              ? Date.now() - d.updatedAt.toMillis()
+              : 0;
+          if (
+            d.schemaVersion === BRIEF_SCHEMA_VERSION &&
+            age < BRIEF_CACHE_TTL_MS &&
+            d.structured
+          ) {
+            const check = validateResearchOutput(d.structured, stock);
+            if (check.valid && check.data) {
+              const cachedResult: GeminiResearchResult = {
+                ok: true,
+                text: formatStructuredBriefToText(check.data),
+                model:
+                  typeof d.model === 'string' && d.model ? d.model : GEMINI_MODEL,
+                cached: true,
+                structured: check.data,
+                source: 'gemini_validated',
+              };
+              responseCache.set(cacheKey, cachedResult);
+              return cachedResult;
+            }
+          }
+        }
+      } catch {
+        // Ignore Firestore read errors and continue
+      }
+    }
+  }
+
   if (!isGeminiConfigured) {
     const fallback = buildFallbackTemplate(stock, scenario);
     return {
@@ -97,14 +158,6 @@ async function callStructuredResearch(
       structured: fallback,
       source: 'template_fallback',
       validationIssues: ['API key not configured locally; used verified template.'],
-    };
-  }
-
-  const cached = responseCache.get(cacheKey);
-  if (cached) {
-    return {
-      ...cached,
-      cached: true,
     };
   }
 
@@ -197,6 +250,28 @@ async function callStructuredResearch(
       source: 'gemini_validated',
     };
     responseCache.set(cacheKey, result);
+
+    if (firebaseDb) {
+      try {
+        await setDoc(
+          doc(firebaseDb, 'aiBriefs', toFirestoreDocId(cacheKey)),
+          {
+            cacheKey,
+            ticker: stock.ticker.trim().toUpperCase(),
+            scenario: scenario ?? 'brief',
+            schemaVersion: BRIEF_SCHEMA_VERSION,
+            model: GEMINI_MODEL,
+            text: result.text,
+            structured: check.data,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+      } catch {
+        // Ignore Firestore write errors if rules disallow unauthenticated writes
+      }
+    }
+
     return result;
   } catch (err) {
     const fallback = buildFallbackTemplate(stock, scenario);
@@ -217,6 +292,7 @@ async function callStructuredResearch(
 
 export async function generateStockResearchBrief(
   stock: IndianStock,
+  forceRefresh = false,
 ): Promise<GeminiResearchResult> {
   const summary = getSupplyChainSummary(stock);
   const allowedTickers = Array.from(getAllowedGraphTickers(stock)).join(', ');
@@ -237,12 +313,19 @@ Return JSON with:
 - risks: 2 operational risk monitorables
 - citedTickers: array of tickers mentioned (subset of Allowed Tickers)`;
 
-  return callStructuredResearch(`stock:${stock.ticker}`, prompt, stock);
+  return callStructuredResearch(
+    `stock:${stock.ticker}`,
+    prompt,
+    stock,
+    undefined,
+    forceRefresh,
+  );
 }
 
 export async function generateSupplyChainImpactAnalysis(
   stock: IndianStock,
   scenario: 'disruption' | 'boom',
+  forceRefresh = false,
 ): Promise<GeminiResearchResult> {
   const ripples = simulateShockPropagation(stock.ticker, scenario).slice(0, 6);
   const allowedTickers = Array.from(getAllowedGraphTickers(stock)).join(', ');
@@ -276,6 +359,7 @@ Return JSON with:
     prompt,
     stock,
     scenario,
+    forceRefresh,
   );
 }
 

@@ -1,0 +1,72 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Authenticated users can read and update only their own profile & watchlist
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Shared 7-day cache for live web supply-chain graphs
+    match /supplyChains/{ticker} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly([
+          'ticker',
+          'schemaVersion',
+          'nodes',
+          'sources',
+          'source',
+          'updatedAt'
+        ])
+        && request.resource.data.ticker is string
+        && request.resource.data.ticker.size() >= 1
+        && request.resource.data.ticker.size() <= 20
+        && request.resource.data.schemaVersion is int
+        && request.resource.data.nodes is list
+        && request.resource.data.nodes.size() >= 2
+        && request.resource.data.nodes.size() <= 10
+        && request.resource.data.sources is list
+        && request.resource.data.sources.size() <= 8
+        && request.resource.data.source is string
+        && request.resource.data.source.size() <= 30
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Shared 72-hour cache for validated AI research briefs & SPLC impact analyses
+    match /aiBriefs/{briefId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly([
+          'cacheKey',
+          'ticker',
+          'scenario',
+          'schemaVersion',
+          'model',
+          'text',
+          'structured',
+          'updatedAt'
+        ])
+        && request.resource.data.cacheKey is string
+        && request.resource.data.cacheKey.size() >= 3
+        && request.resource.data.cacheKey.size() <= 60
+        && request.resource.data.ticker is string
+        && request.resource.data.ticker.size() >= 1
+        && request.resource.data.ticker.size() <= 20
+        && request.resource.data.scenario in ['brief', 'disruption', 'boom']
+        && request.resource.data.schemaVersion is int
+        && request.resource.data.model is string
+        && request.resource.data.model.size() <= 60
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 20
+        && request.resource.data.text.size() <= 6000
+        && request.resource.data.structured is map
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Deny access to all other collections by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
