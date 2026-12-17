@@ -14,8 +14,8 @@ import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
 import { StockLogo } from '../../src/components/StockLogo';
 import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
 import { useAuth } from '../../src/context/AuthContext';
+import { useStockDirectory } from '../../src/context/StockDirectoryContext';
 import { useWatchlist } from '../../src/context/WatchlistContext';
-import { getStockByTicker } from '../../src/data/indianStocks';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { createTypography, FontFamily } from '../../src/theme/typography';
 
@@ -25,8 +25,9 @@ export default function WatchlistScreen() {
   const { user } = useAuth();
   const type = useMemo(() => createTypography(colors), [colors]);
   const { tickers, remove } = useWatchlist();
+  const { getStock } = useStockDirectory();
 
-  const stocks = useMemo(() => tickers.map(getStockByTicker), [tickers]);
+  const stocks = useMemo(() => tickers.map(getStock), [tickers, getStock]);
 
   return (
     <SafeAreaView
@@ -159,7 +160,7 @@ export default function WatchlistScreen() {
                         },
                       ]}
                     >
-                      <StockLogo ticker={stock.ticker} size={40} />
+                      <StockLogo ticker={stock.ticker} name={stock.name} size={40} />
 
                         <View style={styles.meta}>
                           <Text style={type.labelLarge} numberOfLines={1}>
@@ -167,7 +168,9 @@ export default function WatchlistScreen() {
                           </Text>
                           <Text style={type.bodySmall} numberOfLines={1}>
                             {stock.ticker} · {stock.sector} ·{' '}
-                            {stock.supplyChain.length} links
+                            {stock.supplyChain.length > 0
+                              ? `${stock.supplyChain.length} links`
+                              : 'Live SPLC'}
                           </Text>
                           <Text
                             style={[

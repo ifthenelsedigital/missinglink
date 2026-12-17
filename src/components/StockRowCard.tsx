@@ -28,7 +28,7 @@ export function StockRowCard({
         },
       ]}
     >
-      <StockLogo ticker={stock.ticker} size={42} />
+      <StockLogo ticker={stock.ticker} name={stock.name} size={42} />
 
       <View style={styles.meta}>
         <Text
@@ -59,7 +59,9 @@ export function StockRowCard({
           ]}
         >
           <Text style={[styles.linksText, { color: colors.accent }]}>
-            {stock.supplyChain.length} links
+            {stock.supplyChain.length > 0
+              ? `${stock.supplyChain.length} links`
+              : 'Live SPLC'}
           </Text>
         </View>
         <Ionicons

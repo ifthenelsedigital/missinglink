@@ -65,23 +65,30 @@ export function getSupplyChainSummary(stock: IndianStock): SupplyChainSummary {
   };
 }
 
-export function getTotalMappedLinksCount(): number {
-  return INDIAN_STOCKS.reduce((sum, s) => sum + s.supplyChain.length, 0);
+export function getTotalMappedLinksCount(directory: IndianStock[] = INDIAN_STOCKS): number {
+  return directory.reduce((sum, s) => sum + s.supplyChain.length, 0);
 }
 
 /**
- * Finds the shortest directed path in `INDIAN_STOCKS` supply-chain links
+ * Finds the shortest directed path in `directory` supply-chain links
  * between `fromTicker` and `toTicker` using Breadth-First Search.
  * Returns `[]` if `fromTicker === toTicker`, or `null` if unreachable.
  */
 export function findMissingLinkPath(
   fromTicker: string,
   toTicker: string,
+  directory: IndianStock[] = INDIAN_STOCKS,
 ): PathStep[] | null {
+  const byTicker = new Map<string, IndianStock>(
+    directory.map((s) => [s.ticker.trim().toUpperCase(), s]),
+  );
+  const hasEntry = (tk: string) => byTicker.has(tk) || hasStock(tk);
+  const getEntry = (tk: string) => byTicker.get(tk) ?? getStockByTicker(tk);
+
   const start = fromTicker.trim().toUpperCase();
   const target = toTicker.trim().toUpperCase();
 
-  if (!hasStock(start) || !hasStock(target)) {
+  if (!hasEntry(start) || !hasEntry(target)) {
     return null;
   }
   if (start === target) {
@@ -94,7 +101,7 @@ export function findMissingLinkPath(
 
   while (queue.length > 0) {
     const current = queue.shift()!;
-    const stock = getStockByTicker(current);
+    const stock = getEntry(current);
 
     // Traverse stronger links first so ties prefer tighter real dependencies
     const edges = [...stock.supplyChain].sort((a, b) => b.weight - a.weight);
@@ -126,7 +133,7 @@ export function findMissingLinkPath(
         return path;
       }
 
-      if (hasStock(next)) {
+      if (hasEntry(next)) {
         visited.add(next);
         queue.push(next);
       }
@@ -175,9 +182,13 @@ function buildScenarioNote(
 export function simulateShockPropagation(
   ticker: string,
   scenario: 'disruption' | 'boom',
+  directory: IndianStock[] = INDIAN_STOCKS,
 ): RippleImpactItem[] {
+  const byDir = new Map<string, IndianStock>(
+    directory.map((s) => [s.ticker.trim().toUpperCase(), s]),
+  );
   const originTicker = ticker.trim().toUpperCase();
-  const originStock = getStockByTicker(originTicker);
+  const originStock = byDir.get(originTicker) ?? getStockByTicker(originTicker);
   const byTicker = new Map<string, RippleImpactItem>();
 
   // Tier 1: Direct links from origin
@@ -208,12 +219,12 @@ export function simulateShockPropagation(
     });
   }
 
-  // Tier 2: Indirect contagion through Tier-1 companies present in INDIAN_STOCKS
+  // Tier 2: Indirect contagion through Tier-1 companies present in directory
   for (const tier1Node of originStock.supplyChain) {
     const hopTicker = tier1Node.ticker.trim().toUpperCase();
-    if (!hasStock(hopTicker)) continue;
-
-    const hopStock = getStockByTicker(hopTicker);
+    const hopStock =
+      byDir.get(hopTicker) ?? (hasStock(hopTicker) ? getStockByTicker(hopTicker) : null);
+    if (!hopStock) continue;
     for (const tier2Node of hopStock.supplyChain) {
       const targetTicker = tier2Node.ticker.trim().toUpperCase();
       if (targetTicker === originTicker || byTicker.has(targetTicker)) continue;

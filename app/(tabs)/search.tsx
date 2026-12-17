@@ -15,11 +15,8 @@ import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
 import { StockLogo } from '../../src/components/StockLogo';
 import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
 import { TradingViewScreener } from '../../src/components/TradingViewWidget';
-import {
-  getStockByTicker,
-  INDIAN_STOCKS,
-  SECTORS,
-} from '../../src/data/indianStocks';
+import { useStockDirectory } from '../../src/context/StockDirectoryContext';
+import { IndianStock } from '../../src/data/indianStocks';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { createTypography } from '../../src/theme/typography';
 
@@ -28,35 +25,44 @@ const RECENT_TICKERS = ['RELIANCE', 'TCS', 'TATAMOTORS', 'HAL', 'ZOMATO'];
 export default function SearchScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
+  const { stocks, sectors, getStock, hasStockInDirectory } = useStockDirectory();
   const type = useMemo(() => createTypography(colors), [colors]);
   const [query, setQuery] = useState('');
   const [browseTab, setBrowseTab] = useState<'directory' | 'screener'>('directory');
 
   const trimmed = query.trim().toLowerCase();
+  const exactUpperTicker = query
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9&-]/g, '');
 
   const matchedStocks = useMemo(() => {
     if (!trimmed) return [];
-    return INDIAN_STOCKS.filter(
-      (s) =>
-        s.ticker.toLowerCase().includes(trimmed) ||
-        s.name.toLowerCase().includes(trimmed) ||
-        s.sector.toLowerCase().includes(trimmed) ||
-        s.industry.toLowerCase().includes(trimmed) ||
-        s.isin.toLowerCase().includes(trimmed) ||
-        s.supplyChain.some(
-          (n) =>
-            n.ticker.toLowerCase().includes(trimmed) ||
-            n.name.toLowerCase().includes(trimmed),
-        ),
-    );
-  }, [trimmed]);
+    return stocks
+      .filter(
+        (s) =>
+          s.ticker.toLowerCase().includes(trimmed) ||
+          s.name.toLowerCase().includes(trimmed) ||
+          s.sector.toLowerCase().includes(trimmed) ||
+          s.industry.toLowerCase().includes(trimmed) ||
+          s.isin.toLowerCase().includes(trimmed) ||
+          s.supplyChain.some(
+            (n) =>
+              n.ticker.toLowerCase().includes(trimmed) ||
+              n.name.toLowerCase().includes(trimmed),
+          ),
+      )
+      .slice(0, 45);
+  }, [trimmed, stocks]);
 
   const recentStocks = useMemo(
-    () => RECENT_TICKERS.map(getStockByTicker),
-    [],
+    () => RECENT_TICKERS.map(getStock),
+    [getStock],
   );
 
   const activeBtnText = isDark ? '#041918' : '#FFFFFF';
+  const showDirectOpen =
+    exactUpperTicker.length >= 2 && !hasStockInDirectory(exactUpperTicker);
 
   return (
     <SafeAreaView
@@ -85,7 +91,7 @@ export default function SearchScreen() {
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Search stocks, supply partners, sectors..."
+                placeholder={`Search ${stocks.length} NSE stocks, partners, sectors...`}
                 placeholderTextColor={colors.textMuted}
                 style={[type.bodyMedium, styles.input]}
                 autoCorrect={false}
@@ -190,28 +196,30 @@ export default function SearchScreen() {
                     Browse by Sector
                   </Text>
                   <View style={styles.sectorWrap}>
-                    {SECTORS.filter((s) => s !== 'All').map((sector) => (
-                      <Pressable
-                        key={sector}
-                        onPress={() => setQuery(sector)}
-                        style={[
-                          styles.sectorPill,
-                          {
-                            backgroundColor: colors.surface,
-                            borderColor: colors.border,
-                          },
-                        ]}
-                      >
-                        <Text
+                    {sectors
+                      .filter((s) => s !== 'All')
+                      .map((sector) => (
+                        <Pressable
+                          key={sector}
+                          onPress={() => setQuery(sector)}
                           style={[
-                            type.labelMedium,
-                            { color: colors.textPrimary },
+                            styles.sectorPill,
+                            {
+                              backgroundColor: colors.surface,
+                              borderColor: colors.border,
+                            },
                           ]}
                         >
-                          {sector}
-                        </Text>
-                      </Pressable>
-                    ))}
+                          <Text
+                            style={[
+                              type.labelMedium,
+                              { color: colors.textPrimary },
+                            ]}
+                          >
+                            {sector}
+                          </Text>
+                        </Pressable>
+                      ))}
                   </View>
                 </>
               ) : (
@@ -237,7 +245,7 @@ export default function SearchScreen() {
                   color={colors.textMuted}
                 />
                 <Text style={[type.headlineSmall, { marginTop: 12 }]}>
-                  No matching stocks found
+                  No match in Nifty 500 directory
                 </Text>
                 <Text
                   style={[
@@ -245,12 +253,54 @@ export default function SearchScreen() {
                     { textAlign: 'center', marginTop: 6 },
                   ]}
                 >
-                  Try RELIANCE, TCS, HDFCBANK, HAL, or a sector name.
+                  Open any listed BSE/NSE symbol directly with live TradingView charts and AI research.
                 </Text>
+                {showDirectOpen && (
+                  <Pressable
+                    onPress={() => router.push(`/stock/${exactUpperTicker}`)}
+                    style={[
+                      styles.directBtn,
+                      { backgroundColor: colors.accent },
+                    ]}
+                  >
+                    <Text style={[type.labelLarge, { color: activeBtnText }]}>
+                      Open {exactUpperTicker} →
+                    </Text>
+                  </Pressable>
+                )}
               </View>
             </View>
           ) : (
             <View style={styles.bodyPad}>
+              {showDirectOpen && (
+                <Pressable
+                  onPress={() => router.push(`/stock/${exactUpperTicker}`)}
+                  style={[
+                    styles.rowCard,
+                    {
+                      backgroundColor: colors.accentMuted,
+                      borderColor: colors.borderHighlight,
+                      marginBottom: 12,
+                    },
+                  ]}
+                >
+                  <StockLogo ticker={exactUpperTicker} size={36} />
+                  <View style={styles.meta}>
+                    <Text style={type.labelLarge}>
+                      Open ticker &quot;{exactUpperTicker}&quot; directly
+                    </Text>
+                    <Text style={type.bodySmall}>
+                      Load live TradingView chart, AI chat &amp; web SPLC
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name="arrow-forward"
+                    size={18}
+                    color={colors.accent}
+                  />
+                </Pressable>
+              )}
+
               <Text style={[type.sectionHeader, styles.sectionTitle]}>
                 Stocks &amp; Supply Chain Matches ({matchedStocks.length})
               </Text>
@@ -275,7 +325,7 @@ function SearchStockRow({
   stock,
   onPress,
 }: {
-  stock: ReturnType<typeof getStockByTicker>;
+  stock: IndianStock;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
@@ -292,7 +342,7 @@ function SearchStockRow({
         },
       ]}
     >
-      <StockLogo ticker={stock.ticker} size={40} />
+      <StockLogo ticker={stock.ticker} name={stock.name} size={40} />
       <View style={styles.meta}>
         <Text style={type.labelLarge} numberOfLines={1}>
           {stock.name}
@@ -303,7 +353,9 @@ function SearchStockRow({
       </View>
       <View style={styles.priceCol}>
         <Text style={[type.labelSmall, { color: colors.accent }]}>
-          {stock.supplyChain.length} links
+          {stock.supplyChain.length > 0
+            ? `${stock.supplyChain.length} links`
+            : 'Live SPLC'}
         </Text>
       </View>
     </Pressable>
@@ -405,5 +457,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     alignItems: 'center',
+  },
+  directBtn: {
+    marginTop: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 12,
   },
 });

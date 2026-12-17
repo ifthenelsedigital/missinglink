@@ -1,6 +1,7 @@
 // app/(tabs)/index.tsx
 import React, { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,32 +18,35 @@ import { StockRowCard } from '../../src/components/StockRowCard';
 import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
 import { TradingViewIndianIndices } from '../../src/components/TradingViewWidget';
 import { useAuth } from '../../src/context/AuthContext';
-import { INDIAN_STOCKS, SECTORS } from '../../src/data/indianStocks';
+import { useStockDirectory } from '../../src/context/StockDirectoryContext';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { createTypography, FontFamily } from '../../src/theme/typography';
 
-const QUICK_FILTERS = ['All'] as const;
+const PAGE_STEP = 30;
 
 export default function HomeScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
+  const { stocks, sectors, loading, sourceLabel } = useStockDirectory();
   const type = useMemo(() => createTypography(colors), [colors]);
   const { width } = useWindowDimensions();
   const [selectedFilter, setSelectedFilter] = useState<string>('All');
+  const [pageLimits, setPageLimits] = useState<Record<string, number>>({});
 
   const isWide = width >= 760;
 
   const filteredStocks = useMemo(() => {
-    const base = [...INDIAN_STOCKS];
-    if (selectedFilter === 'All') return base;
-    return base.filter((s) => s.sector === selectedFilter);
-  }, [selectedFilter]);
+    if (selectedFilter === 'All') return stocks;
+    return stocks.filter((s) => s.sector === selectedFilter);
+  }, [stocks, selectedFilter]);
 
-  const filterOptions = [
-    ...QUICK_FILTERS,
-    ...SECTORS.filter((s) => s !== 'All'),
-  ];
+  const currentLimit = pageLimits[selectedFilter] ?? PAGE_STEP;
+  const visibleStocks = useMemo(
+    () => filteredStocks.slice(0, currentLimit),
+    [filteredStocks, currentLimit],
+  );
+  const remainingCount = Math.max(0, filteredStocks.length - visibleStocks.length);
 
   const primaryBtnText = isDark ? '#041918' : '#FFFFFF';
 
@@ -129,7 +133,7 @@ export default function HomeScreen() {
                 ]}
                 numberOfLines={1}
               >
-                Search NSE &amp; BSE stocks, suppliers, sectors...
+                Search {stocks.length} NSE stocks, suppliers, sectors...
               </Text>
             </Pressable>
 
@@ -143,14 +147,19 @@ export default function HomeScreen() {
             <Text style={type.sectionHeader}>
               Research &amp; Supply Chain Directory
             </Text>
-            <Text
-              style={[
-                type.labelSmall,
-                { color: colors.accent, fontSize: 12 },
-              ]}
-            >
-              {filteredStocks.length} stocks
-            </Text>
+            <View style={styles.countMeta}>
+              {loading && (
+                <ActivityIndicator size="small" color={colors.accent} />
+              )}
+              <Text
+                style={[
+                  type.labelSmall,
+                  { color: colors.accent, fontSize: 12 },
+                ]}
+              >
+                {filteredStocks.length} · {sourceLabel}
+              </Text>
+            </View>
           </View>
 
           <ScrollView
@@ -158,7 +167,7 @@ export default function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.filterRow}
           >
-            {filterOptions.map((opt) => {
+            {sectors.map((opt) => {
               const active = opt === selectedFilter;
               return (
                 <Pressable
@@ -197,7 +206,7 @@ export default function HomeScreen() {
               isWide && styles.stocksGrid,
             ]}
           >
-            {filteredStocks.map((stock) => (
+            {visibleStocks.map((stock) => (
               <View
                 key={stock.ticker}
                 style={isWide ? styles.gridItem : styles.listItem}
@@ -209,6 +218,30 @@ export default function HomeScreen() {
               </View>
             ))}
           </View>
+
+          {remainingCount > 0 && (
+            <View style={styles.loadMoreWrap}>
+              <Pressable
+                onPress={() =>
+                  setPageLimits((prev) => ({
+                    ...prev,
+                    [selectedFilter]: currentLimit + PAGE_STEP,
+                  }))
+                }
+                style={[
+                  styles.loadMoreBtn,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.borderHighlight,
+                  },
+                ]}
+              >
+                <Text style={[type.labelLarge, { color: colors.accent }]}>
+                  Show More ({remainingCount} remaining)
+                </Text>
+              </Pressable>
+            </View>
+          )}
         </ResponsiveContainer>
       </ScrollView>
     </SafeAreaView>
@@ -267,9 +300,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 16,
     paddingTop: 18,
     paddingBottom: 10,
+  },
+  countMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   filterRow: {
     paddingHorizontal: 16,
@@ -296,5 +335,16 @@ const styles = StyleSheet.create({
   },
   gridItem: {
     width: '49%',
+  },
+  loadMoreWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    alignItems: 'center',
+  },
+  loadMoreBtn: {
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1,
   },
 });

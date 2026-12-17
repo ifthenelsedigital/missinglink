@@ -24,16 +24,32 @@ const LOGO_URL_MAP: Record<string, string> = {
   BEL: 'https://s3-symbol-logo.tradingview.com/bharat-electronics--big.svg',
 };
 
+function deriveTradingViewLogoUrl(name?: string): string | null {
+  if (!name) return null;
+  const cleaned = name
+    .replace(/\b(Limited|Ltd\.?|India|Corporation|Corp\.?|Pvt\.?|Private)\b/gi, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-');
+
+  if (!cleaned || cleaned.length < 2) return null;
+  return `https://s3-symbol-logo.tradingview.com/${cleaned}--big.svg`;
+}
+
 export function StockLogo({
   ticker,
+  name,
   size = 40,
 }: {
   ticker: string;
+  name?: string;
   size?: number;
 }) {
   const { colors } = useTheme();
   const cleanTicker = ticker.trim().toUpperCase();
-  const uri = LOGO_URL_MAP[cleanTicker];
+  const uri = LOGO_URL_MAP[cleanTicker] ?? deriveTradingViewLogoUrl(name);
   const [failedTicker, setFailedTicker] = useState<string | null>(null);
 
   const badgeText =

@@ -1,7 +1,8 @@
 // app/(tabs)/links.tsx
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,16 +18,17 @@ import { BrokerTradeSheet } from '../../src/components/BrokerTradeSheet';
 import { FormattedAiText } from '../../src/components/FormattedAiText';
 import { MissingLinkLogo } from '../../src/components/MissingLinkLogo';
 import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
+import { StockAiChatModal } from '../../src/components/StockAiChatModal';
 import { StockLogo } from '../../src/components/StockLogo';
 import { RoleFilter, SupplyChainGraph } from '../../src/components/SupplyChainGraph';
 import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
 import { TradingViewSymbolOverview } from '../../src/components/TradingViewWidget';
+import { useStockDirectory } from '../../src/context/StockDirectoryContext';
+import { SupplyChainNode } from '../../src/data/indianStocks';
 import {
-  getStockByTicker,
-  hasStock,
-  INDIAN_STOCKS,
-  SupplyChainNode,
-} from '../../src/data/indianStocks';
+  fetchDynamicSupplyChain,
+  WebSourceLink,
+} from '../../src/services/dynamicSupplyChain';
 import {
   GeminiResearchResult,
   generateStockResearchBrief,
@@ -51,10 +53,12 @@ export default function LinksScreen() {
   const type = useMemo(() => createTypography(colors), [colors]);
   const { width } = useWindowDimensions();
   const isDesktop = width >= 960;
+  const { stocks, getStock, setStockSupplyChain, supplyChainMeta } =
+    useStockDirectory();
 
   const initialTicker =
-    typeof params.ticker === 'string' && hasStock(params.ticker)
-      ? params.ticker.toUpperCase()
+    typeof params.ticker === 'string' && params.ticker.trim().length > 0
+      ? params.ticker.trim().toUpperCase()
       : 'TATAMOTORS';
 
   const activeMode: SplcMode =
@@ -66,7 +70,15 @@ export default function LinksScreen() {
   const [selectedNodeTicker, setSelectedNodeTicker] = useState<string | null>(null);
   const [inspectedTicker, setInspectedTicker] = useState<string | null>(null);
   const [tradeSheetOpen, setTradeSheetOpen] = useState(false);
+  const [panelChatOpen, setPanelChatOpen] = useState(false);
   const [panelAiLoading, setPanelAiLoading] = useState(false);
+  const [splcRefreshing, setSplcRefreshing] = useState(false);
+  const [splcErrorsByTicker, setSplcErrorsByTicker] = useState<
+    Record<string, string | null>
+  >({});
+  const [splcSourcesByTicker, setSplcSourcesByTicker] = useState<
+    Record<string, WebSourceLink[]>
+  >({});
   const [panelAiByTicker, setPanelAiByTicker] = useState<
     Record<string, GeminiResearchResult>
   >({});
@@ -83,24 +95,60 @@ export default function LinksScreen() {
     Record<string, GeminiResearchResult>
   >({});
 
-  const stock = getStockByTicker(initialTicker);
+  const stock = getStock(initialTicker);
   const summary = useMemo(() => getSupplyChainSummary(stock), [stock]);
-  const spotlightStock = getStockByTicker(spotlightTicker);
+  const spotlightStock = getStock(spotlightTicker);
   const spotlightSummary = useMemo(
     () => getSupplyChainSummary(spotlightStock),
     [spotlightStock],
   );
 
+  useEffect(() => {
+    if (stock.supplyChain.length > 0) return;
+    let cancelled = false;
+    (async () => {
+      const res = await fetchDynamicSupplyChain(stock, false);
+      if (cancelled) return;
+      if (res.nodes.length > 0) {
+        setStockSupplyChain(stock.ticker, res.nodes, {
+          source: res.source === 'fallback' ? 'curated' : res.source,
+        });
+        if (res.sources) {
+          setSplcSourcesByTicker((prev) => ({
+            ...prev,
+            [stock.ticker]: res.sources ?? [],
+          }));
+        }
+        setSplcErrorsByTicker((prev) => ({ ...prev, [stock.ticker]: null }));
+      } else if (res.error) {
+        setSplcErrorsByTicker((prev) => ({
+          ...prev,
+          [stock.ticker]: res.error ?? 'Could not fetch live supply chain.',
+        }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [stock, setStockSupplyChain]);
+
   const filteredCompanies = useMemo(() => {
     const q = companyQuery.trim().toLowerCase();
-    if (!q) return INDIAN_STOCKS;
-    return INDIAN_STOCKS.filter(
-      (s) =>
-        s.ticker.toLowerCase().includes(q) ||
-        s.name.toLowerCase().includes(q) ||
-        s.sector.toLowerCase().includes(q),
-    );
-  }, [companyQuery]);
+    if (!q) return stocks.slice(0, 28);
+    return stocks
+      .filter(
+        (s) =>
+          s.ticker.toLowerCase().includes(q) ||
+          s.name.toLowerCase().includes(q) ||
+          s.sector.toLowerCase().includes(q),
+      )
+      .slice(0, 28);
+  }, [companyQuery, stocks]);
+
+  const graphReadyStocks = useMemo(
+    () => stocks.filter((s) => s.supplyChain.length > 0 || s.ticker === stock.ticker),
+    [stocks, stock.ticker],
+  );
 
   const selectedNode =
     stock.supplyChain.find((n) => n.ticker === selectedNodeTicker) ??
@@ -109,10 +157,14 @@ export default function LinksScreen() {
 
   const activeInspectedTicker =
     inspectedTicker ?? selectedNode?.ticker ?? stock.ticker;
-  const inspectedStock = getStockByTicker(activeInspectedTicker);
+  const inspectedStock = getStock(activeInspectedTicker);
   const inspectedLinkNode =
     stock.supplyChain.find((n) => n.ticker === inspectedStock.ticker) ?? null;
   const currentPanelAi = panelAiByTicker[inspectedStock.ticker] ?? null;
+  const currentSplcError = splcErrorsByTicker[stock.ticker] ?? null;
+  const currentSplcSources = splcSourcesByTicker[stock.ticker] ?? [];
+  const currentSplcMeta = supplyChainMeta[stock.ticker];
+  const isAutoFetchingSplc = stock.supplyChain.length === 0 && !currentSplcError;
 
   const rankedNodes = useMemo(() => {
     const base =
@@ -131,20 +183,20 @@ export default function LinksScreen() {
       : pathTarget;
 
   const shortestPath = useMemo(
-    () => findMissingLinkPath(effectiveSource, effectiveTarget),
-    [effectiveSource, effectiveTarget],
+    () => findMissingLinkPath(effectiveSource, effectiveTarget, stocks),
+    [effectiveSource, effectiveTarget, stocks],
   );
 
   const rippleItems = useMemo(
-    () => simulateShockPropagation(stock.ticker, scenario),
-    [stock.ticker, scenario],
+    () => simulateShockPropagation(stock.ticker, scenario, stocks),
+    [stock.ticker, scenario, stocks],
   );
 
   const geminiKey = `${stock.ticker}:${scenario}`;
   const currentGemini = geminiResults[geminiKey] ?? null;
 
   const focusStock = (ticker: string, pushTrail = true) => {
-    const next = getStockByTicker(ticker);
+    const next = getStock(ticker);
     setRoleFilter('All');
     const nextFirst = next.supplyChain[0]?.ticker ?? null;
     setSelectedNodeTicker(nextFirst);
@@ -162,6 +214,29 @@ export default function LinksScreen() {
       setTrail([next.ticker]);
     }
     router.setParams({ ticker: next.ticker });
+  };
+
+  const handleRefreshLiveSplc = async () => {
+    setSplcRefreshing(true);
+    const res = await fetchDynamicSupplyChain(stock, true);
+    if (res.nodes.length > 0) {
+      setStockSupplyChain(stock.ticker, res.nodes, {
+        source: res.source === 'fallback' ? 'curated' : res.source,
+      });
+      if (res.sources) {
+        setSplcSourcesByTicker((prev) => ({
+          ...prev,
+          [stock.ticker]: res.sources ?? [],
+        }));
+      }
+      setSplcErrorsByTicker((prev) => ({ ...prev, [stock.ticker]: null }));
+    } else if (res.error) {
+      setSplcErrorsByTicker((prev) => ({
+        ...prev,
+        [stock.ticker]: res.error ?? 'Could not refresh live supply chain.',
+      }));
+    }
+    setSplcRefreshing(false);
   };
 
   const setSplcMode = (nextMode: SplcMode) => {
@@ -408,7 +483,7 @@ export default function LinksScreen() {
               <TextInput
                 value={companyQuery}
                 onChangeText={setCompanyQuery}
-                placeholder="Jump to company (e.g. HAL, BEL, RELIANCE)..."
+                placeholder={`Jump to any of ${stocks.length} NSE companies (e.g. ZOMATO, TITAN, TRENT)...`}
                 placeholderTextColor={colors.textMuted}
                 style={[type.bodySmall, styles.quickFilterInput, { color: colors.textPrimary }]}
                 autoCorrect={false}
@@ -454,6 +529,45 @@ export default function LinksScreen() {
                 </Pressable>
               );
             })}
+            {companyQuery.trim().length >= 2 &&
+              !filteredCompanies.some(
+                (s) =>
+                  s.ticker.toUpperCase() ===
+                  companyQuery.trim().toUpperCase().replace(/[^A-Z0-9&-]/g, ''),
+              ) && (
+                <Pressable
+                  onPress={() =>
+                    focusStock(
+                      companyQuery
+                        .trim()
+                        .toUpperCase()
+                        .replace(/[^A-Z0-9&-]/g, ''),
+                      false,
+                    )
+                  }
+                  style={[
+                    styles.companyPill,
+                    {
+                      backgroundColor: colors.accentMuted,
+                      borderColor: colors.borderHighlight,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      type.labelMedium,
+                      { color: colors.accent, fontFamily: FontFamily.bold },
+                    ]}
+                  >
+                    Fetch{' '}
+                    {companyQuery
+                      .trim()
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9&-]/g, '')}{' '}
+                    →
+                  </Text>
+                </Pressable>
+              )}
           </ScrollView>
 
           {/* Traversal Breadcrumb Trail */}
@@ -603,6 +717,31 @@ export default function LinksScreen() {
                     Avg {Math.round(summary.avgWeight * 100)}%
                   </Text>
                 </View>
+                <Pressable
+                  onPress={handleRefreshLiveSplc}
+                  disabled={splcRefreshing}
+                  style={[
+                    styles.summaryPill,
+                    styles.refreshPillBtn,
+                    {
+                      backgroundColor: colors.accentMuted,
+                      borderColor: colors.borderHighlight,
+                    },
+                  ]}
+                >
+                  {splcRefreshing ? (
+                    <ActivityIndicator size="small" color={colors.accent} />
+                  ) : (
+                    <Ionicons name="refresh" size={12} color={colors.accent} />
+                  )}
+                  <Text style={[type.labelSmall, { color: colors.accent }]}>
+                    {splcRefreshing
+                      ? 'Fetching...'
+                      : currentSplcMeta?.source === 'live_web'
+                      ? 'Live Web'
+                      : 'Fetch Web SPLC'}
+                  </Text>
+                </Pressable>
               </View>
 
               {/* Role Filter Chips */}
@@ -676,32 +815,75 @@ export default function LinksScreen() {
                     },
                   ]}
                 >
-                  <SupplyChainGraph
-                    stock={stock}
-                    roleFilter={roleFilter}
-                    selectedTicker={inspectedStock.ticker}
-                    onNodeTap={(node) => {
-                      setSelectedNodeTicker(node.ticker);
-                      setInspectedTicker(node.ticker);
-                    }}
-                    onCenterTap={() => {
-                      setSelectedNodeTicker(null);
-                      setInspectedTicker(stock.ticker);
-                    }}
-                    height={350}
-                    showZoomControls
-                  />
-                  <Text
-                    style={[
-                      type.bodySmall,
-                      styles.hintText,
-                      { color: colors.textMuted },
-                    ]}
-                  >
-                    Tap any node to open its live stock card on the right · Use +/- to zoom
-                  </Text>
+                  {isAutoFetchingSplc || (splcRefreshing && stock.supplyChain.length === 0) ? (
+                    <View style={styles.splcLoadingBox}>
+                      <ActivityIndicator size="small" color={colors.accent} />
+                      <Text style={[type.bodySmall, { marginTop: 8 }]}>
+                        Fetching live supply chain from web for {stock.ticker}...
+                      </Text>
+                    </View>
+                  ) : currentSplcError && stock.supplyChain.length === 0 ? (
+                    <View style={styles.splcLoadingBox}>
+                      <Text style={[type.bodySmall, { color: colors.champagne, textAlign: 'center' }]}>
+                        {currentSplcError}
+                      </Text>
+                    </View>
+                  ) : (
+                    <>
+                      <SupplyChainGraph
+                        stock={stock}
+                        roleFilter={roleFilter}
+                        selectedTicker={inspectedStock.ticker}
+                        onNodeTap={(node) => {
+                          setSelectedNodeTicker(node.ticker);
+                          setInspectedTicker(node.ticker);
+                        }}
+                        onCenterTap={() => {
+                          setSelectedNodeTicker(null);
+                          setInspectedTicker(stock.ticker);
+                        }}
+                        height={350}
+                        showZoomControls
+                      />
+                      <Text
+                        style={[
+                          type.bodySmall,
+                          styles.hintText,
+                          { color: colors.textMuted },
+                        ]}
+                      >
+                        Tap any node to open its live stock card on the right · Use +/- to zoom
+                      </Text>
+                    </>
+                  )}
                 </View>
               </View>
+
+              {currentSplcSources.length > 0 && (
+                <View style={[styles.padH, styles.sourcesWrap]}>
+                  {currentSplcSources.map((src, i) => (
+                    <Pressable
+                      key={`${src.uri}-${i}`}
+                      onPress={() => Linking.openURL(src.uri)}
+                      style={[
+                        styles.sourcePill,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="globe-outline" size={12} color={colors.accent} />
+                      <Text
+                        style={[type.bodySmall, { color: colors.accent, fontSize: 11 }]}
+                        numberOfLines={1}
+                      >
+                        {src.title}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
 
               {/* Selected Node Inspector */}
               {selectedNode && (
@@ -788,32 +970,30 @@ export default function LinksScreen() {
                     </Text>
 
                     <View style={styles.inspectorActions}>
-                      {hasStock(selectedNode.ticker) && (
-                        <Pressable
-                          onPress={() => focusStock(selectedNode.ticker, true)}
+                      <Pressable
+                        onPress={() => focusStock(selectedNode.ticker, true)}
+                        style={[
+                          styles.secondaryBtn,
+                          { borderColor: colors.borderHighlight },
+                        ]}
+                      >
+                        <Ionicons
+                          name="locate-outline"
+                          size={16}
+                          color={colors.accent}
+                        />
+                        <Text
                           style={[
-                            styles.secondaryBtn,
-                            { borderColor: colors.borderHighlight },
+                            type.labelMedium,
+                            {
+                              color: colors.accent,
+                              fontFamily: FontFamily.bold,
+                            },
                           ]}
                         >
-                          <Ionicons
-                            name="locate-outline"
-                            size={16}
-                            color={colors.accent}
-                          />
-                          <Text
-                            style={[
-                              type.labelMedium,
-                              {
-                                color: colors.accent,
-                                fontFamily: FontFamily.bold,
-                              },
-                            ]}
-                          >
-                            Focus Graph Here
-                          </Text>
-                        </Pressable>
-                      )}
+                          Focus Graph Here
+                        </Text>
+                      </Pressable>
                       <Pressable
                         onPress={() =>
                           router.push(`/stock/${selectedNode.ticker}`)
@@ -953,7 +1133,7 @@ export default function LinksScreen() {
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.pickerRow}
                 >
-                  {INDIAN_STOCKS.map((s) => {
+                  {graphReadyStocks.map((s) => {
                     const active = s.ticker === effectiveSource;
                     return (
                       <Pressable
@@ -999,7 +1179,7 @@ export default function LinksScreen() {
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.pickerRow}
                 >
-                  {INDIAN_STOCKS.map((s) => {
+                  {graphReadyStocks.map((s) => {
                     const active = s.ticker === effectiveTarget;
                     return (
                       <Pressable
@@ -1510,35 +1690,56 @@ export default function LinksScreen() {
                       </Text>
                     )}
                   </View>
-                  <Pressable
-                    onPress={handleRunPanelAi}
-                    disabled={panelAiLoading}
-                    style={[
-                      styles.panelAiBtn,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.borderHighlight,
-                        opacity: panelAiLoading ? 0.7 : 1,
-                      },
-                    ]}
-                  >
-                    {panelAiLoading ? (
-                      <ActivityIndicator size="small" color={colors.accent} />
-                    ) : (
+                  <View style={styles.panelAiBtnsRow}>
+                    <Pressable
+                      onPress={handleRunPanelAi}
+                      disabled={panelAiLoading}
+                      style={[
+                        styles.panelAiBtn,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.borderHighlight,
+                          opacity: panelAiLoading ? 0.7 : 1,
+                        },
+                      ]}
+                    >
+                      {panelAiLoading ? (
+                        <ActivityIndicator size="small" color={colors.accent} />
+                      ) : (
+                        <Ionicons
+                          name="sparkles"
+                          size={13}
+                          color={colors.accent}
+                        />
+                      )}
+                      <Text style={[type.labelSmall, { color: colors.accent }]}>
+                        {panelAiLoading
+                          ? 'Analyzing...'
+                          : currentPanelAi?.ok
+                          ? 'Refresh AI'
+                          : 'Analyze with Missing Link AI'}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setPanelChatOpen(true)}
+                      style={[
+                        styles.panelAiBtn,
+                        {
+                          backgroundColor: colors.accent,
+                          borderColor: colors.accent,
+                        },
+                      ]}
+                    >
                       <Ionicons
-                        name="sparkles"
+                        name="chatbubble-ellipses-outline"
                         size={13}
-                        color={colors.accent}
+                        color={activeBtnText}
                       />
-                    )}
-                    <Text style={[type.labelSmall, { color: colors.accent }]}>
-                      {panelAiLoading
-                        ? 'Analyzing with Missing Link AI...'
-                        : currentPanelAi?.ok
-                        ? 'Refresh Missing Link AI'
-                        : 'Analyze with Missing Link AI'}
-                    </Text>
-                  </Pressable>
+                      <Text style={[type.labelSmall, { color: activeBtnText }]}>
+                        Ask AI
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
 
                 <View style={styles.rightActionsRow}>
@@ -1595,6 +1796,12 @@ export default function LinksScreen() {
         visible={tradeSheetOpen}
         stock={inspectedStock}
         onClose={() => setTradeSheetOpen(false)}
+      />
+
+      <StockAiChatModal
+        visible={panelChatOpen}
+        stock={inspectedStock}
+        onClose={() => setPanelChatOpen(false)}
       />
     </SafeAreaView>
   );
@@ -1980,9 +2187,13 @@ const styles = StyleSheet.create({
     marginTop: 10,
     gap: 8,
   },
-  panelAiBtn: {
+  panelAiBtnsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     marginTop: 10,
-    alignSelf: 'flex-start',
+  },
+  panelAiBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -1990,6 +2201,33 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 1,
+  },
+  refreshPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  splcLoadingBox: {
+    paddingVertical: 48,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sourcesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10,
+  },
+  sourcePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    maxWidth: 220,
   },
   rightActionsRow: {
     flexDirection: 'row',

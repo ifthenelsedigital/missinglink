@@ -16,6 +16,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '../src/context/AuthContext';
+import { StockDirectoryProvider } from '../src/context/StockDirectoryContext';
 import { WatchlistProvider } from '../src/context/WatchlistContext';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeContext';
 
@@ -56,9 +57,11 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <AuthProvider>
-          <WatchlistProvider>
-            <RootStack />
-          </WatchlistProvider>
+          <StockDirectoryProvider>
+            <WatchlistProvider>
+              <RootStack />
+            </WatchlistProvider>
+          </StockDirectoryProvider>
         </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>

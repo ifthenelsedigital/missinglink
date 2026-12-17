@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
 import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
 import { TradingViewChart } from '../../src/components/TradingViewWidget';
-import { getStockByTicker } from '../../src/data/indianStocks';
+import { useStockDirectory } from '../../src/context/StockDirectoryContext';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { createTypography } from '../../src/theme/typography';
 
@@ -16,8 +16,9 @@ export default function FullChartScreen() {
   const { ticker } = useLocalSearchParams<{ ticker: string }>();
   const { colors } = useTheme();
   const type = useMemo(() => createTypography(colors), [colors]);
+  const { getStock } = useStockDirectory();
 
-  const stock = getStockByTicker(typeof ticker === 'string' ? ticker : 'RELIANCE');
+  const stock = getStock(typeof ticker === 'string' ? ticker : 'RELIANCE');
 
   return (
     <SafeAreaView

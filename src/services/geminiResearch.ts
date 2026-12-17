@@ -278,3 +278,138 @@ Return JSON with:
     scenario,
   );
 }
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+const CHAT_PROHIBITED_REGEX =
+  /\b(strong\s+buy|buy\s+rating|sell\s+rating|hold\s+rating|accumulate|target\s+price|price\s+target|upside\s+of|downside\s+of|guaranteed\s+returns|recommend\s+(buying|selling))\b/i;
+
+export async function askStockQuestion(
+  stock: IndianStock,
+  history: ChatMessage[],
+  question: string,
+): Promise<{ ok: boolean; reply: string; error?: string }> {
+  const cleanQ = question.trim();
+  if (!cleanQ) {
+    return { ok: false, reply: 'Please enter a question about this stock.' };
+  }
+
+  if (!isGeminiConfigured) {
+    return {
+      ok: false,
+      reply: `Missing Link AI needs an API key in .env to answer custom questions. Based on verified data: ${stock.aiBrief}`,
+      error: 'API key not configured',
+    };
+  }
+
+  const partners =
+    stock.supplyChain.length > 0
+      ? stock.supplyChain
+          .map((n) => `${n.ticker} (${n.role}: ${n.exposure})`)
+          .join('; ')
+      : 'Not loaded yet';
+
+  const chatSystem = `You are Missing Link AI, an educational Indian equity and supply-chain research assistant.
+Company context: ${stock.name} (${stock.exchange}: ${stock.ticker}, Sector: ${stock.sector}, Industry: ${stock.industry}).
+Research focus: ${stock.researchFocus}
+Brief: ${stock.aiBrief}
+Key risks: ${stock.aiRisks}
+Supply-chain nodes: ${partners}
+
+Strict rules:
+1. Answer only what helps research the business, financials, industry structure, and supply chain.
+2. NEVER provide Buy, Sell, Hold, Accumulate ratings or price targets.
+3. Keep answers under 140 words and format clearly with "- **Point:** explanation" bullets.`;
+
+  const contents = [
+    ...history.slice(-8).map((m) => ({
+      role: m.role === 'user' ? 'user' : 'model',
+      parts: [{ text: m.text }],
+    })),
+    {
+      role: 'user',
+      parts: [{ text: cleanQ }],
+    },
+  ];
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
+    GEMINI_API_KEY,
+  )}`;
+
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: chatSystem }] },
+          contents,
+          generationConfig: {
+            temperature: 0.25,
+            maxOutputTokens: 380,
+          },
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        const parts: { text?: string; thought?: boolean }[] =
+          data?.candidates?.[0]?.content?.parts ?? [];
+        const reply = parts
+          .filter((p) => !p.thought)
+          .map((p) => p.text ?? '')
+          .join('')
+          .trim();
+
+        if (!reply) {
+          return {
+            ok: false,
+            reply:
+              'Missing Link AI could not generate a response right now. Please try rephrasing your question.',
+          };
+        }
+
+        if (CHAT_PROHIBITED_REGEX.test(reply)) {
+          return {
+            ok: true,
+            reply: `- **Business Overview:** ${stock.aiBrief}\n- **Operational Monitorables:** ${stock.aiRisks}\n- **Compliance Note:** Missing Link AI provides factual research only and does not issue ratings or price targets.`,
+          };
+        }
+
+        return { ok: true, reply };
+      }
+
+      if (attempt === 0 && (res.status === 429 || res.status === 503)) {
+        await new Promise((r) => setTimeout(r, 1200));
+        continue;
+      }
+
+      const msg =
+        typeof data?.error?.message === 'string'
+          ? data.error.message
+          : `Missing Link AI returned HTTP ${res.status}.`;
+      return {
+        ok: false,
+        reply: `Unable to reach live AI right now (${msg}). Summary for ${stock.ticker}: ${stock.aiBrief}`,
+        error: msg,
+      };
+    }
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : 'Network error during AI request.';
+    return {
+      ok: false,
+      reply: `Connection error (${msg}). Summary for ${stock.ticker}: ${stock.aiBrief}`,
+      error: msg,
+    };
+  }
+
+  return {
+    ok: false,
+    reply: `Summary for ${stock.ticker}: ${stock.aiBrief}`,
+  };
+}
