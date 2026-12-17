@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,6 +43,8 @@ export default function StockDetailScreen() {
   const { ticker } = useLocalSearchParams<{ ticker: string }>();
   const { colors, isDark } = useTheme();
   const type = useMemo(() => createTypography(colors), [colors]);
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 900;
   const { isWatchlisted, toggle } = useWatchlist();
   const { getStock, setStockSupplyChain, supplyChainMeta } = useStockDirectory();
 
@@ -63,9 +66,8 @@ export default function StockDetailScreen() {
   const [geminiByTicker, setGeminiByTicker] = useState<
     Record<string, GeminiResearchResult>
   >({});
-  const [selectedNode, setSelectedNode] = useState<SupplyChainNode | null>(
-    () => stock.supplyChain[0] ?? null
-  );
+  const [selectedNode, setSelectedNode] = useState<SupplyChainNode | null>(null);
+  const [tradeStockTicker, setTradeStockTicker] = useState<string | null>(null);
 
   useEffect(() => {
     if (sectionTab !== 'links' || stock.supplyChain.length > 0) return;
@@ -136,7 +138,14 @@ export default function StockDetailScreen() {
   const activeNode =
     selectedNode && stock.supplyChain.some((n) => n.ticker === selectedNode.ticker)
       ? selectedNode
-      : stock.supplyChain[0] ?? null;
+      : null;
+  const inspectedPeerStock = activeNode ? getStock(activeNode.ticker) : null;
+  const tradeSheetStock = tradeStockTicker ? getStock(tradeStockTicker) : stock;
+  const peerRoleColor = (role: SupplyChainNode['role']) => {
+    if (role === 'Supplier') return colors.nodeSupplier;
+    if (role === 'Customer') return colors.nodeCustomer;
+    return colors.nodeCompetitor;
+  };
 
   return (
     <SafeAreaView
@@ -190,7 +199,9 @@ export default function StockDetailScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <ResponsiveContainer maxWidth={960}>
+        <ResponsiveContainer
+          maxWidth={sectionTab === 'links' && inspectedPeerStock ? 1320 : 960}
+        >
           {/* Stock Meta + Live TradingView Symbol Overview */}
           <View style={styles.heroPad}>
             <View style={styles.badgeRow}>
@@ -644,115 +655,233 @@ export default function StockDetailScreen() {
                 </View>
               </View>
 
-              <View style={styles.padH}>
+              <View
+                style={
+                  isDesktop && inspectedPeerStock
+                    ? styles.splcSplitRow
+                    : undefined
+                }
+              >
                 <View
-                  style={[
-                    styles.card,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      padding: 10,
-                    },
-                  ]}
+                  style={
+                    isDesktop && inspectedPeerStock
+                      ? styles.splcLeftPane
+                      : undefined
+                  }
                 >
-                  {isAutoFetchingSplc || (splcRefreshing && stock.supplyChain.length === 0) ? (
-                    <View style={styles.splcLoadingBox}>
-                      <ActivityIndicator size="small" color={colors.accent} />
-                      <Text style={[type.bodySmall, { marginTop: 8 }]}>
-                        Fetching live supply chain from web for {stock.ticker}...
-                      </Text>
+                  <View style={styles.padH}>
+                    <View
+                      style={[
+                        styles.card,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.border,
+                          padding: 10,
+                        },
+                      ]}
+                    >
+                      {isAutoFetchingSplc || (splcRefreshing && stock.supplyChain.length === 0) ? (
+                        <View style={styles.splcLoadingBox}>
+                          <ActivityIndicator size="small" color={colors.accent} />
+                          <Text style={[type.bodySmall, { marginTop: 8 }]}>
+                            Fetching live supply chain from web for {stock.ticker}...
+                          </Text>
+                        </View>
+                      ) : currentSplcError && stock.supplyChain.length === 0 ? (
+                        <View style={styles.splcLoadingBox}>
+                          <Text style={[type.bodySmall, { color: colors.champagne, textAlign: 'center' }]}>
+                            {currentSplcError}
+                          </Text>
+                        </View>
+                      ) : (
+                        <SupplyChainGraph
+                          stock={stock}
+                          selectedTicker={activeNode?.ticker}
+                          onNodeTap={setSelectedNode}
+                          height={310}
+                        />
+                      )}
                     </View>
-                  ) : currentSplcError && stock.supplyChain.length === 0 ? (
-                    <View style={styles.splcLoadingBox}>
-                      <Text style={[type.bodySmall, { color: colors.champagne, textAlign: 'center' }]}>
-                        {currentSplcError}
-                      </Text>
+                  </View>
+
+                  {currentSplcSources.length > 0 && (
+                    <View style={[styles.padH, styles.sourcesWrap]}>
+                      {currentSplcSources.map((src, i) => (
+                        <Pressable
+                          key={`${src.uri}-${i}`}
+                          onPress={() => Linking.openURL(src.uri)}
+                          style={[
+                            styles.sourcePill,
+                            {
+                              backgroundColor: colors.surface,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <Ionicons name="globe-outline" size={12} color={colors.accent} />
+                          <Text
+                            style={[type.bodySmall, { color: colors.accent, fontSize: 11 }]}
+                            numberOfLines={1}
+                          >
+                            {src.title}
+                          </Text>
+                        </Pressable>
+                      ))}
                     </View>
-                  ) : (
-                    <SupplyChainGraph
-                      stock={stock}
-                      selectedTicker={activeNode?.ticker}
-                      onNodeTap={setSelectedNode}
-                      height={310}
-                    />
                   )}
                 </View>
-              </View>
 
-              {currentSplcSources.length > 0 && (
-                <View style={[styles.padH, styles.sourcesWrap]}>
-                  {currentSplcSources.map((src, i) => (
-                    <Pressable
-                      key={`${src.uri}-${i}`}
-                      onPress={() => Linking.openURL(src.uri)}
+                {activeNode && inspectedPeerStock && (
+                  <View
+                    style={
+                      isDesktop
+                        ? styles.splcRightPane
+                        : styles.splcStackedRightPane
+                    }
+                  >
+                    <View
                       style={[
-                        styles.sourcePill,
+                        styles.card,
                         {
                           backgroundColor: colors.surface,
                           borderColor: colors.border,
                         },
                       ]}
                     >
-                      <Ionicons name="globe-outline" size={12} color={colors.accent} />
-                      <Text
-                        style={[type.bodySmall, { color: colors.accent, fontSize: 11 }]}
-                        numberOfLines={1}
-                      >
-                        {src.title}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
+                      <View style={styles.peerHeader}>
+                        <StockLogo
+                          ticker={inspectedPeerStock.ticker}
+                          name={inspectedPeerStock.name}
+                          size={38}
+                        />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={type.headlineSmall} numberOfLines={1}>
+                            {inspectedPeerStock.name}
+                          </Text>
+                          <Text style={type.bodySmall} numberOfLines={1}>
+                            {inspectedPeerStock.ticker} ·{' '}
+                            {inspectedPeerStock.exchange} ·{' '}
+                            {inspectedPeerStock.sector}
+                          </Text>
+                        </View>
+                        <Pressable
+                          onPress={() => setSelectedNode(null)}
+                          accessibilityLabel="Close stock profile"
+                          style={[
+                            styles.closeBtn,
+                            {
+                              backgroundColor: colors.surfaceElevated,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name="close"
+                            size={18}
+                            color={colors.textPrimary}
+                          />
+                        </Pressable>
+                      </View>
 
-              {activeNode && (
-                <View style={[styles.padH, { marginTop: 12 }]}>
-                  <View
-                    style={[
-                      styles.card,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
-                    <View style={styles.activeNodeHeader}>
-                      <Text
-                        style={[type.labelLarge, { flex: 1 }]}
-                        numberOfLines={1}
-                      >
-                        {activeNode.name} ({activeNode.role})
-                      </Text>
-                      <Text
-                        style={[type.labelSmall, { color: colors.accent }]}
-                      >
-                        {activeNode.exposure}
-                      </Text>
-                    </View>
-                    <Text style={[type.bodySmall, { marginTop: 6 }]}>
-                      {activeNode.relationshipDetail}
-                    </Text>
-                    <Pressable
-                      onPress={() =>
-                        router.push(`/stock/${activeNode.ticker}`)
-                      }
-                      style={{ alignSelf: 'flex-end', marginTop: 10 }}
-                    >
+                      <View style={styles.peerBadgeRow}>
+                        <View
+                          style={[
+                            styles.roleBadge,
+                            {
+                              backgroundColor: `${peerRoleColor(activeNode.role)}22`,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              type.labelSmall,
+                              { color: peerRoleColor(activeNode.role) },
+                            ]}
+                          >
+                            {activeNode.role} ·{' '}
+                            {Math.round(activeNode.weight * 100)}% tie
+                          </Text>
+                        </View>
+                        <Text
+                          style={[type.bodySmall, { color: colors.textMuted }]}
+                          numberOfLines={1}
+                        >
+                          {inspectedPeerStock.isin}
+                        </Text>
+                      </View>
+
                       <Text
                         style={[
-                          type.labelMedium,
-                          {
-                            color: colors.accent,
-                            fontFamily: FontFamily.bold,
-                          },
+                          type.bodySmall,
+                          { color: colors.textSecondary, marginTop: 8 },
                         ]}
                       >
-                        View {activeNode.ticker} →
+                        {activeNode.relationshipDetail}
                       </Text>
-                    </Pressable>
+
+                      <View style={{ marginTop: 12 }}>
+                        <TradingViewSymbolOverview
+                          ticker={inspectedPeerStock.ticker}
+                          name={inspectedPeerStock.name}
+                          height={320}
+                        />
+                      </View>
+
+                      <View style={styles.peerActionsRow}>
+                        <Pressable
+                          onPress={() =>
+                            router.push(`/stock/${inspectedPeerStock.ticker}`)
+                          }
+                          style={[
+                            styles.peerOutlineBtn,
+                            { borderColor: colors.borderHighlight },
+                          ]}
+                        >
+                          <Text
+                            style={[type.labelSmall, { color: colors.accent }]}
+                          >
+                            Full Stock
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() =>
+                            router.push(`/chart/${inspectedPeerStock.ticker}`)
+                          }
+                          style={[
+                            styles.peerOutlineBtn,
+                            { borderColor: colors.borderHighlight },
+                          ]}
+                        >
+                          <Text
+                            style={[type.labelSmall, { color: colors.accent }]}
+                          >
+                            Candlestick
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setTradeStockTicker(inspectedPeerStock.ticker);
+                            setTradeSheetOpen(true);
+                          }}
+                          style={[
+                            styles.peerPrimaryBtn,
+                            { backgroundColor: colors.accent },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              type.labelSmall,
+                              { color: isDark ? '#041918' : '#FFFFFF' },
+                            ]}
+                          >
+                            Buy / Sell
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
                   </View>
-                </View>
-              )}
+                )}
+              </View>
             </>
           ) : (
             <>
@@ -802,7 +931,10 @@ export default function StockDetailScreen() {
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => setTradeSheetOpen(true)}
+              onPress={() => {
+                setTradeStockTicker(null);
+                setTradeSheetOpen(true);
+              }}
               style={[
                 styles.bottomPrimary,
                 { backgroundColor: colors.accent },
@@ -828,8 +960,11 @@ export default function StockDetailScreen() {
 
       <BrokerTradeSheet
         visible={tradeSheetOpen}
-        stock={stock}
-        onClose={() => setTradeSheetOpen(false)}
+        stock={tradeSheetStock}
+        onClose={() => {
+          setTradeSheetOpen(false);
+          setTradeStockTicker(null);
+        }}
       />
 
       <StockAiChatModal
@@ -1026,10 +1161,67 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 10,
   },
-  activeNodeHeader: {
+  splcSplitRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
+    paddingRight: 16,
+  },
+  splcLeftPane: {
+    flex: 1.35,
+    minWidth: 0,
+  },
+  splcRightPane: {
+    width: 420,
+  },
+  splcStackedRightPane: {
+    paddingHorizontal: 16,
+    marginTop: 14,
+  },
+  peerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  peerBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    gap: 8,
+  },
+  roleBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  peerActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 14,
+  },
+  peerOutlineBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  peerPrimaryBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    borderRadius: 10,
   },
   bottomBar: {
     borderTopWidth: 1,

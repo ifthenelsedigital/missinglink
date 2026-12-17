@@ -150,17 +150,17 @@ export default function LinksScreen() {
     [stocks, stock.ticker],
   );
 
-  const selectedNode =
-    stock.supplyChain.find((n) => n.ticker === selectedNodeTicker) ??
-    stock.supplyChain[0] ??
-    null;
+  const selectedNode = selectedNodeTicker
+    ? stock.supplyChain.find((n) => n.ticker === selectedNodeTicker) ?? null
+    : null;
 
-  const activeInspectedTicker =
-    inspectedTicker ?? selectedNode?.ticker ?? stock.ticker;
-  const inspectedStock = getStock(activeInspectedTicker);
-  const inspectedLinkNode =
-    stock.supplyChain.find((n) => n.ticker === inspectedStock.ticker) ?? null;
-  const currentPanelAi = panelAiByTicker[inspectedStock.ticker] ?? null;
+  const inspectedStock = inspectedTicker ? getStock(inspectedTicker) : null;
+  const inspectedLinkNode = inspectedStock
+    ? stock.supplyChain.find((n) => n.ticker === inspectedStock.ticker) ?? null
+    : null;
+  const currentPanelAi = inspectedStock
+    ? panelAiByTicker[inspectedStock.ticker] ?? null
+    : null;
   const currentSplcError = splcErrorsByTicker[stock.ticker] ?? null;
   const currentSplcSources = splcSourcesByTicker[stock.ticker] ?? [];
   const currentSplcMeta = supplyChainMeta[stock.ticker];
@@ -198,9 +198,8 @@ export default function LinksScreen() {
   const focusStock = (ticker: string, pushTrail = true) => {
     const next = getStock(ticker);
     setRoleFilter('All');
-    const nextFirst = next.supplyChain[0]?.ticker ?? null;
-    setSelectedNodeTicker(nextFirst);
-    setInspectedTicker(nextFirst ?? next.ticker);
+    setSelectedNodeTicker(null);
+    setInspectedTicker(null);
     setPathSourceOverride(null);
     if (pushTrail) {
       setTrail((prev) => {
@@ -251,6 +250,7 @@ export default function LinksScreen() {
   };
 
   const handleRunPanelAi = async () => {
+    if (!inspectedStock) return;
     setPanelAiLoading(true);
     const result = await generateStockResearchBrief(inspectedStock);
     setPanelAiByTicker((prev) => ({ ...prev, [inspectedStock.ticker]: result }));
@@ -671,8 +671,8 @@ export default function LinksScreen() {
             </View>
           </View>
 
-          <View style={isDesktop ? styles.splitRow : undefined}>
-            <View style={isDesktop ? styles.leftPane : undefined}>
+          <View style={isDesktop && inspectedStock ? styles.splitRow : undefined}>
+            <View style={isDesktop && inspectedStock ? styles.leftPane : undefined}>
               {activeMode === 'graph' && (
             <>
               {/* Graph Summary Bar */}
@@ -833,7 +833,7 @@ export default function LinksScreen() {
                       <SupplyChainGraph
                         stock={stock}
                         roleFilter={roleFilter}
-                        selectedTicker={inspectedStock.ticker}
+                        selectedTicker={inspectedStock?.ticker}
                         onNodeTap={(node) => {
                           setSelectedNodeTicker(node.ticker);
                           setInspectedTicker(node.ticker);
@@ -1021,7 +1021,7 @@ export default function LinksScreen() {
                 </Text>
                 <View style={styles.tableGap}>
                   {rankedNodes.map((node, idx) => {
-                    const selected = inspectedStock.ticker === node.ticker;
+                    const selected = inspectedStock?.ticker === node.ticker;
                     const color = roleColor(node.role);
                     const pct = Math.round(node.weight * 100);
                     return (
@@ -1263,7 +1263,7 @@ export default function LinksScreen() {
                             {
                               backgroundColor: colors.surface,
                               borderColor:
-                                inspectedStock.ticker === step.toTicker
+                                inspectedStock?.ticker === step.toTicker
                                   ? badgeCol
                                   : colors.border,
                             },
@@ -1519,7 +1519,7 @@ export default function LinksScreen() {
                         {
                           backgroundColor: colors.surface,
                           borderColor:
-                            inspectedStock.ticker === item.ticker
+                            inspectedStock?.ticker === item.ticker
                               ? sevColor
                               : colors.border,
                         },
@@ -1588,219 +1588,237 @@ export default function LinksScreen() {
             </View>
 
             {/* Right-Side Selected Stock Inspector Panel */}
-            <View style={isDesktop ? styles.rightPane : styles.stackedRightPane}>
-              <View
-                style={[
-                  styles.inspectorCard,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                <View style={styles.rightStockHeader}>
-                  <StockLogo ticker={inspectedStock.ticker} size={40} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={type.headlineSmall} numberOfLines={1}>
-                      {inspectedStock.name}
-                    </Text>
-                    <Text style={type.bodySmall} numberOfLines={1}>
-                      {inspectedStock.ticker} · {inspectedStock.exchange} ·{' '}
-                      {inspectedStock.sector}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.rightBadgeRow}>
-                  <View
-                    style={[
-                      styles.roleBadge,
-                      {
-                        backgroundColor: inspectedLinkNode
-                          ? `${roleColor(inspectedLinkNode.role)}22`
-                          : colors.accentMuted,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        type.labelSmall,
-                        {
-                          color: inspectedLinkNode
-                            ? roleColor(inspectedLinkNode.role)
-                            : colors.accent,
-                        },
-                      ]}
-                    >
-                      {inspectedLinkNode
-                        ? `${inspectedLinkNode.role} · ${Math.round(
-                            inspectedLinkNode.weight * 100,
-                          )}% tie`
-                        : 'Focal Company'}
-                    </Text>
-                  </View>
-                  <Text style={[type.bodySmall, { color: colors.textMuted }]}>
-                    {inspectedStock.isin}
-                  </Text>
-                </View>
-
-                {inspectedLinkNode && (
-                  <View style={{ marginTop: 8 }}>
-                    <Text style={[type.bodySmall, { color: colors.textSecondary }]}>
-                      {inspectedLinkNode.relationshipDetail}
-                    </Text>
-                  </View>
-                )}
-
-                <View style={{ marginTop: 12 }}>
-                  <TradingViewSymbolOverview
-                    ticker={inspectedStock.ticker}
-                    name={inspectedStock.name}
-                    height={265}
-                  />
-                </View>
-
+            {inspectedStock && (
+              <View style={isDesktop ? styles.rightPane : styles.stackedRightPane}>
                 <View
                   style={[
-                    styles.geminiBox,
+                    styles.inspectorCard,
                     {
-                      backgroundColor: isDark
-                        ? colors.surfaceElevated
-                        : colors.accentMuted,
-                      borderColor: colors.borderHighlight,
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
                     },
                   ]}
                 >
-                  <View style={styles.geminiHeader}>
-                    <Ionicons
-                      name="sparkles"
-                      size={14}
-                      color={colors.accent}
-                    />
-                    <Text style={[type.labelMedium, { flex: 1 }]}>
-                      {inspectedStock.researchFocus}
+                  <View style={styles.rightStockHeader}>
+                    <StockLogo ticker={inspectedStock.ticker} size={40} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={type.headlineSmall} numberOfLines={1}>
+                        {inspectedStock.name}
+                      </Text>
+                      <Text style={type.bodySmall} numberOfLines={1}>
+                        {inspectedStock.ticker} · {inspectedStock.exchange} ·{' '}
+                        {inspectedStock.sector}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => {
+                        setInspectedTicker(null);
+                        setSelectedNodeTicker(null);
+                      }}
+                      accessibilityLabel="Close stock profile"
+                      style={[
+                        styles.closePanelBtn,
+                        {
+                          backgroundColor: colors.surfaceElevated,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="close" size={18} color={colors.textPrimary} />
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.rightBadgeRow}>
+                    <View
+                      style={[
+                        styles.roleBadge,
+                        {
+                          backgroundColor: inspectedLinkNode
+                            ? `${roleColor(inspectedLinkNode.role)}22`
+                            : colors.accentMuted,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          type.labelSmall,
+                          {
+                            color: inspectedLinkNode
+                              ? roleColor(inspectedLinkNode.role)
+                              : colors.accent,
+                          },
+                        ]}
+                      >
+                        {inspectedLinkNode
+                          ? `${inspectedLinkNode.role} · ${Math.round(
+                              inspectedLinkNode.weight * 100,
+                            )}% tie`
+                          : 'Focal Company'}
+                      </Text>
+                    </View>
+                    <Text style={[type.bodySmall, { color: colors.textMuted }]}>
+                      {inspectedStock.isin}
                     </Text>
                   </View>
-                  <View style={{ marginTop: 6 }}>
-                    {currentPanelAi?.ok ? (
-                      <FormattedAiText text={currentPanelAi.text} />
-                    ) : (
-                      <Text style={type.bodySmall}>
-                        {inspectedStock.aiBrief}
+
+                  {inspectedLinkNode && (
+                    <View style={{ marginTop: 8 }}>
+                      <Text style={[type.bodySmall, { color: colors.textSecondary }]}>
+                        {inspectedLinkNode.relationshipDetail}
                       </Text>
-                    )}
+                    </View>
+                  )}
+
+                  <View style={{ marginTop: 12 }}>
+                    <TradingViewSymbolOverview
+                      ticker={inspectedStock.ticker}
+                      name={inspectedStock.name}
+                      height={320}
+                    />
                   </View>
-                  <View style={styles.panelAiBtnsRow}>
-                    <Pressable
-                      onPress={handleRunPanelAi}
-                      disabled={panelAiLoading}
-                      style={[
-                        styles.panelAiBtn,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.borderHighlight,
-                          opacity: panelAiLoading ? 0.7 : 1,
-                        },
-                      ]}
-                    >
-                      {panelAiLoading ? (
-                        <ActivityIndicator size="small" color={colors.accent} />
+
+                  <View
+                    style={[
+                      styles.geminiBox,
+                      {
+                        backgroundColor: isDark
+                          ? colors.surfaceElevated
+                          : colors.accentMuted,
+                        borderColor: colors.borderHighlight,
+                      },
+                    ]}
+                  >
+                    <View style={styles.geminiHeader}>
+                      <Ionicons
+                        name="sparkles"
+                        size={14}
+                        color={colors.accent}
+                      />
+                      <Text style={[type.labelMedium, { flex: 1 }]}>
+                        {inspectedStock.researchFocus}
+                      </Text>
+                    </View>
+                    <View style={{ marginTop: 6 }}>
+                      {currentPanelAi?.ok ? (
+                        <FormattedAiText text={currentPanelAi.text} />
                       ) : (
+                        <Text style={type.bodySmall}>
+                          {inspectedStock.aiBrief}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={styles.panelAiBtnsRow}>
+                      <Pressable
+                        onPress={handleRunPanelAi}
+                        disabled={panelAiLoading}
+                        style={[
+                          styles.panelAiBtn,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.borderHighlight,
+                            opacity: panelAiLoading ? 0.7 : 1,
+                          },
+                        ]}
+                      >
+                        {panelAiLoading ? (
+                          <ActivityIndicator size="small" color={colors.accent} />
+                        ) : (
+                          <Ionicons
+                            name="sparkles"
+                            size={13}
+                            color={colors.accent}
+                          />
+                        )}
+                        <Text style={[type.labelSmall, { color: colors.accent }]}>
+                          {panelAiLoading
+                            ? 'Analyzing...'
+                            : currentPanelAi?.ok
+                            ? 'Refresh AI'
+                            : 'Analyze with Missing Link AI'}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => setPanelChatOpen(true)}
+                        style={[
+                          styles.panelAiBtn,
+                          {
+                            backgroundColor: colors.accent,
+                            borderColor: colors.accent,
+                          },
+                        ]}
+                      >
                         <Ionicons
-                          name="sparkles"
+                          name="chatbubble-ellipses-outline"
                           size={13}
+                          color={activeBtnText}
+                        />
+                        <Text style={[type.labelSmall, { color: activeBtnText }]}>
+                          Ask AI
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  <View style={styles.rightActionsRow}>
+                    {inspectedStock.ticker !== stock.ticker && (
+                      <Pressable
+                        onPress={() => focusStock(inspectedStock.ticker, true)}
+                        style={[
+                          styles.secondaryBtn,
+                          { borderColor: colors.borderHighlight },
+                        ]}
+                      >
+                        <Ionicons
+                          name="locate-outline"
+                          size={15}
                           color={colors.accent}
                         />
-                      )}
-                      <Text style={[type.labelSmall, { color: colors.accent }]}>
-                        {panelAiLoading
-                          ? 'Analyzing...'
-                          : currentPanelAi?.ok
-                          ? 'Refresh AI'
-                          : 'Analyze with Missing Link AI'}
-                      </Text>
-                    </Pressable>
+                        <Text style={[type.labelSmall, { color: colors.accent }]}>
+                          Focus Graph
+                        </Text>
+                      </Pressable>
+                    )}
                     <Pressable
-                      onPress={() => setPanelChatOpen(true)}
-                      style={[
-                        styles.panelAiBtn,
-                        {
-                          backgroundColor: colors.accent,
-                          borderColor: colors.accent,
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name="chatbubble-ellipses-outline"
-                        size={13}
-                        color={activeBtnText}
-                      />
-                      <Text style={[type.labelSmall, { color: activeBtnText }]}>
-                        Ask AI
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-
-                <View style={styles.rightActionsRow}>
-                  {inspectedStock.ticker !== stock.ticker && (
-                    <Pressable
-                      onPress={() => focusStock(inspectedStock.ticker, true)}
+                      onPress={() =>
+                        router.push(`/stock/${inspectedStock.ticker}`)
+                      }
                       style={[
                         styles.secondaryBtn,
                         { borderColor: colors.borderHighlight },
                       ]}
                     >
-                      <Ionicons
-                        name="locate-outline"
-                        size={15}
-                        color={colors.accent}
-                      />
                       <Text style={[type.labelSmall, { color: colors.accent }]}>
-                        Focus Graph
+                        Full Stock
                       </Text>
                     </Pressable>
-                  )}
-                  <Pressable
-                    onPress={() =>
-                      router.push(`/stock/${inspectedStock.ticker}`)
-                    }
-                    style={[
-                      styles.secondaryBtn,
-                      { borderColor: colors.borderHighlight },
-                    ]}
-                  >
-                    <Text style={[type.labelSmall, { color: colors.accent }]}>
-                      Full Stock
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setTradeSheetOpen(true)}
-                    style={[
-                      styles.primaryBtn,
-                      { backgroundColor: colors.accent },
-                    ]}
-                  >
-                    <Text style={[type.labelSmall, { color: activeBtnText }]}>
-                      Buy / Sell
-                    </Text>
-                  </Pressable>
+                    <Pressable
+                      onPress={() => setTradeSheetOpen(true)}
+                      style={[
+                        styles.primaryBtn,
+                        { backgroundColor: colors.accent },
+                      ]}
+                    >
+                      <Text style={[type.labelSmall, { color: activeBtnText }]}>
+                        Buy / Sell
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
               </View>
-            </View>
+            )}
           </View>
         </ResponsiveContainer>
       </ScrollView>
 
       <BrokerTradeSheet
         visible={tradeSheetOpen}
-        stock={inspectedStock}
+        stock={inspectedStock ?? stock}
         onClose={() => setTradeSheetOpen(false)}
       />
 
       <StockAiChatModal
         visible={panelChatOpen}
-        stock={inspectedStock}
+        stock={inspectedStock ?? stock}
         onClose={() => setPanelChatOpen(false)}
       />
     </SafeAreaView>
@@ -2169,7 +2187,15 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   rightPane: {
-    width: 390,
+    width: 420,
+  },
+  closePanelBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   stackedRightPane: {
     paddingHorizontal: 16,
