@@ -97,7 +97,7 @@ export default function SearchScreen() {
                 ref={inputRef}
                 value={query}
                 onChangeText={setQuery}
-                placeholder={`Search ${stocks.length} NSE stocks, partners, sectors...`}
+                placeholder={`Search ${stocks.length}+ stocks, partners, sectors...`}
                 placeholderTextColor={colors.textMuted}
                 style={[type.bodyMedium, styles.input]}
                 autoFocus

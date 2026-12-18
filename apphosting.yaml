@@ -1,0 +1,48 @@
+# Firebase App Hosting configuration for the Missing Link web app (subdomain backend)
+runConfig:
+  cpu: 1
+  memoryMiB: 1024
+  minInstances: 0
+  maxInstances: 10
+  concurrency: 80
+
+scripts:
+  buildCommand: npm run build:web
+  runCommand: npm run start:web
+
+env:
+  - variable: EXPO_PUBLIC_FIREBASE_API_KEY
+    secret: EXPO_PUBLIC_FIREBASE_API_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN
+    secret: EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: EXPO_PUBLIC_FIREBASE_PROJECT_ID
+    secret: EXPO_PUBLIC_FIREBASE_PROJECT_ID
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET
+    secret: EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+    secret: EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: EXPO_PUBLIC_FIREBASE_APP_ID
+    secret: EXPO_PUBLIC_FIREBASE_APP_ID
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: EXPO_PUBLIC_GEMINI_API_KEY
+    secret: EXPO_PUBLIC_GEMINI_API_KEY
+    availability:
+      - BUILD
+      - RUNTIME

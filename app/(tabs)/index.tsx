@@ -133,7 +133,7 @@ export default function HomeScreen() {
                 ]}
                 numberOfLines={1}
               >
-                Search {stocks.length} NSE stocks, suppliers, sectors...
+                Search {stocks.length}+ stocks, suppliers, sectors...
               </Text>
             </Pressable>
 

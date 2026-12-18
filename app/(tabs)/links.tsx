@@ -483,7 +483,7 @@ export default function LinksScreen() {
               <TextInput
                 value={companyQuery}
                 onChangeText={setCompanyQuery}
-                placeholder={`Jump to any of ${stocks.length} NSE companies (e.g. ETERNAL, TITAN, TRENT)...`}
+                placeholder={`Jump to any of ${stocks.length}+ companies (e.g. ETERNAL, TITAN, TRENT)...`}
                 placeholderTextColor={colors.textMuted}
                 style={[type.bodySmall, styles.quickFilterInput, { color: colors.textPrimary }]}
                 autoCorrect={false}

@@ -1,5 +1,5 @@
 // app/_layout.tsx
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import {
   DMSans_500Medium,
@@ -16,6 +16,7 @@ import {
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AnimatedSplash } from '../src/components/AnimatedSplash';
 import { AuthProvider } from '../src/context/AuthContext';
 import { StockDirectoryProvider } from '../src/context/StockDirectoryContext';
 import { WatchlistProvider } from '../src/context/WatchlistContext';
@@ -23,6 +24,8 @@ import { ThemeProvider, useTheme } from '../src/theme/ThemeContext';
 
 function RootStack() {
   const { isDark, colors } = useTheme();
+  const [showSplash, setShowSplash] = useState(true);
+  const handleSplashFinish = useCallback(() => setShowSplash(false), []);
 
   return (
     <>
@@ -39,6 +42,7 @@ function RootStack() {
         <Stack.Screen name="chart/[ticker]" />
         <Stack.Screen name="auth" />
       </Stack>
+      {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
     </>
   );
 }
