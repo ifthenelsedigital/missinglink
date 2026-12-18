@@ -3,10 +3,24 @@ import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { firebaseDb } from '../config/firebase';
 import { IndianStock, SupplyChainNode } from '../data/indianStocks';
 
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_PRIMARY_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_FALLBACK_MODEL = 'gemini-3-flash-preview';
 const GEMINI_API_KEY = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const SPLC_CACHE_TTL_MS = 48 * 60 * 60 * 1000;
+
+export function isSplcCacheFresh(fetchedAtMs?: number): boolean {
+  return (
+    typeof fetchedAtMs === 'number' &&
+    Date.now() - fetchedAtMs < SPLC_CACHE_TTL_MS
+  );
+}
 const SPLC_SCHEMA_VERSION = 3;
+const SEARCH_GROUNDING_COOLDOWN_MS = 30 * 60 * 1000;
+
+export type DynamicSupplyChainStockInput = Pick<
+  IndianStock,
+  'ticker' | 'name' | 'sector' | 'industry'
+>;
 
 export interface WebSourceLink {
   title: string;
@@ -17,11 +31,21 @@ export interface DynamicSupplyChainResult {
   ok: boolean;
   nodes: SupplyChainNode[];
   source: 'live_web' | 'firestore_cache' | 'fallback';
+  fetchedAtMs?: number;
   sources?: WebSourceLink[];
   error?: string;
 }
 
-const memoryCache = new Map<string, DynamicSupplyChainResult>();
+const memoryCache = new Map<
+  string,
+  { result: DynamicSupplyChainResult; cachedAtMs: number }
+>();
+const inFlightRequests = new Map<string, Promise<DynamicSupplyChainResult>>();
+let searchGroundingBlockedUntil = 0;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 const SUPPLY_CHAIN_SCHEMA = {
   type: 'OBJECT',
@@ -167,11 +191,17 @@ function tryParseNodesFromText(
   return [];
 }
 
-async function callGeminiSupplyChain(
-  stock: IndianStock,
+async function callSingleGeminiSupplyChain(
+  model: string,
+  stock: DynamicSupplyChainStockInput,
   useSearchGrounding: boolean,
-): Promise<{ nodes: SupplyChainNode[]; sources: WebSourceLink[]; error?: string }> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
+): Promise<{
+  nodes: SupplyChainNode[];
+  sources: WebSourceLink[];
+  status?: number;
+  error?: string;
+}> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
     GEMINI_API_KEY,
   )}`;
 
@@ -190,10 +220,10 @@ Output strict JSON ${
   const body: Record<string, unknown> = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: useSearchGrounding
-      ? { temperature: 0.2, maxOutputTokens: 1600 }
+      ? { temperature: 0.2, maxOutputTokens: 2048 }
       : {
           temperature: 0.2,
-          maxOutputTokens: 1600,
+          maxOutputTokens: 2048,
           responseMimeType: 'application/json',
           responseSchema: SUPPLY_CHAIN_SCHEMA,
         },
@@ -203,140 +233,236 @@ Output strict JSON ${
     body.tools = [{ google_search: {} }];
   }
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-  const data = await res.json();
-  if (!res.ok) {
-    const msg =
-      typeof data?.error?.message === 'string'
-        ? data.error.message
-        : `HTTP ${res.status}`;
-    return { nodes: [], sources: [], error: msg };
-  }
-
-  const { text, sources } = extractTextAndSources(data);
-  const nodes = tryParseNodesFromText(text, stock.ticker);
-  if (nodes.length === 0) {
-    return { nodes: [], sources, error: 'Could not parse supply chain nodes.' };
-  }
-
-  return { nodes, sources };
-}
-
-export async function fetchDynamicSupplyChain(
-  stock: IndianStock,
-  forceRefresh = false,
-): Promise<DynamicSupplyChainResult> {
-  const cleanTicker = stock.ticker.trim().toUpperCase();
-
-  if (!forceRefresh) {
-    const mem = memoryCache.get(cleanTicker);
-    if (mem) return mem;
-
-    if (firebaseDb) {
-      try {
-        const snap = await getDoc(doc(firebaseDb, 'supplyChains', cleanTicker));
-        if (snap.exists()) {
-          const d = snap.data() as {
-            schemaVersion?: number;
-            nodes?: unknown;
-            updatedAt?: { toMillis?: () => number };
-            sources?: WebSourceLink[];
-          };
-          const age =
-            d.updatedAt?.toMillis !== undefined
-              ? Date.now() - d.updatedAt.toMillis()
-              : 0;
-          const cachedNodes = normalizeNodes(d.nodes, cleanTicker);
-          if (
-            d.schemaVersion === SPLC_SCHEMA_VERSION &&
-            cachedNodes.length >= 2 &&
-            age < CACHE_TTL_MS
-          ) {
-            const res: DynamicSupplyChainResult = {
-              ok: true,
-              nodes: cachedNodes,
-              source: 'firestore_cache',
-              sources: Array.isArray(d.sources) ? d.sources : undefined,
-            };
-            memoryCache.set(cleanTicker, res);
-            return res;
-          }
-        }
-      } catch {
-        // Ignore Firestore read errors and proceed to live fetch
-      }
-    }
-  }
-
-  if (!GEMINI_API_KEY) {
-    return {
-      ok: false,
-      nodes: stock.supplyChain,
-      source: 'fallback',
-      error: 'Add EXPO_PUBLIC_GEMINI_API_KEY in .env to fetch live supply chains from the web.',
-    };
-  }
-
   try {
-    // 1) Try live web search grounding first
-    let live = await callGeminiSupplyChain(stock, true);
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
 
-    // 2) Fallback to structured JSON generation if Google Search grounding hits quota/tier limits
-    if (live.nodes.length === 0) {
-      live = await callGeminiSupplyChain(stock, false);
+    const data = await res.json();
+    if (!res.ok) {
+      const msg =
+        typeof data?.error?.message === 'string'
+          ? data.error.message
+          : `HTTP ${res.status}`;
+      return { nodes: [], sources: [], status: res.status, error: msg };
     }
 
-    if (live.nodes.length === 0) {
+    const { text, sources } = extractTextAndSources(data);
+    const nodes = tryParseNodesFromText(text, stock.ticker);
+    if (nodes.length === 0) {
       return {
-        ok: false,
-        nodes: stock.supplyChain,
-        source: 'fallback',
-        error: live.error || 'Live supply chain fetch returned no nodes.',
+        nodes: [],
+        sources,
+        status: res.status,
+        error: 'Could not parse supply chain nodes.',
       };
     }
 
-    const result: DynamicSupplyChainResult = {
-      ok: true,
-      nodes: live.nodes,
-      source: 'live_web',
-      sources: live.sources.length > 0 ? live.sources : undefined,
-    };
-    memoryCache.set(cleanTicker, result);
-
-    if (firebaseDb) {
-      try {
-        await setDoc(
-          doc(firebaseDb, 'supplyChains', cleanTicker),
-          {
-            ticker: cleanTicker,
-            schemaVersion: SPLC_SCHEMA_VERSION,
-            nodes: live.nodes,
-            sources: live.sources,
-            source: 'live_web',
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true },
-        );
-      } catch {
-        // Ignore Firestore write errors if rules disallow unauthenticated writes
-      }
-    }
-
-    return result;
+    return { nodes, sources, status: res.status };
   } catch (err) {
     return {
-      ok: false,
-      nodes: stock.supplyChain,
-      source: 'fallback',
+      nodes: [],
+      sources: [],
       error:
         err instanceof Error
           ? err.message
-          : 'Network error fetching live supply chain.',
+          : 'Network error calling Gemini SPLC.',
     };
+  }
+}
+
+async function callGeminiSupplyChain(
+  stock: DynamicSupplyChainStockInput,
+  useSearchGrounding: boolean,
+): Promise<{
+  nodes: SupplyChainNode[];
+  sources: WebSourceLink[];
+  status?: number;
+  error?: string;
+}> {
+  if (useSearchGrounding) {
+    const res = await callSingleGeminiSupplyChain(
+      GEMINI_PRIMARY_MODEL,
+      stock,
+      true,
+    );
+    if (res.status === 429 || res.status === 403) {
+      searchGroundingBlockedUntil = Date.now() + SEARCH_GROUNDING_COOLDOWN_MS;
+    }
+    return res;
+  }
+
+  const modelsToTry = [
+    GEMINI_PRIMARY_MODEL,
+    GEMINI_PRIMARY_MODEL,
+    GEMINI_FALLBACK_MODEL,
+  ];
+  let lastRes: {
+    nodes: SupplyChainNode[];
+    sources: WebSourceLink[];
+    status?: number;
+    error?: string;
+  } = { nodes: [], sources: [], error: 'Live supply chain fetch failed.' };
+
+  for (let i = 0; i < modelsToTry.length; i++) {
+    const res = await callSingleGeminiSupplyChain(modelsToTry[i], stock, false);
+    if (res.nodes.length > 0) return res;
+    lastRes = res;
+    const retryable =
+      res.status === 503 ||
+      res.status === 429 ||
+      res.status === 500 ||
+      res.status === undefined ||
+      res.error === 'Could not parse supply chain nodes.';
+    if (!retryable) break;
+    if (i < modelsToTry.length - 1) {
+      await sleep(650);
+    }
+  }
+
+  return lastRes;
+}
+
+export async function fetchDynamicSupplyChain(
+  stock: DynamicSupplyChainStockInput,
+  forceRefresh = false,
+): Promise<DynamicSupplyChainResult> {
+  const cleanTicker = stock.ticker.trim().toUpperCase();
+  const inFlightKey = `${cleanTicker}:${forceRefresh ? 'live' : 'cached'}`;
+  const existingReq = inFlightRequests.get(inFlightKey);
+  if (existingReq) return existingReq;
+
+  const task = (async (): Promise<DynamicSupplyChainResult> => {
+    if (!forceRefresh) {
+      const mem = memoryCache.get(cleanTicker);
+      if (mem && Date.now() - mem.cachedAtMs < SPLC_CACHE_TTL_MS) {
+        return mem.result;
+      }
+
+      if (firebaseDb) {
+        try {
+          const snap = await getDoc(doc(firebaseDb, 'supplyChains', cleanTicker));
+          if (snap.exists()) {
+            const d = snap.data() as {
+              schemaVersion?: number;
+              nodes?: unknown;
+              updatedAt?: { toMillis?: () => number };
+              sources?: WebSourceLink[];
+            };
+            const fetchedAtMs = d.updatedAt?.toMillis?.();
+            const age =
+              fetchedAtMs !== undefined ? Date.now() - fetchedAtMs : SPLC_CACHE_TTL_MS;
+            const cachedNodes = normalizeNodes(d.nodes, cleanTicker);
+            if (
+              d.schemaVersion === SPLC_SCHEMA_VERSION &&
+              cachedNodes.length >= 2 &&
+              fetchedAtMs !== undefined &&
+              age < SPLC_CACHE_TTL_MS
+            ) {
+              const res: DynamicSupplyChainResult = {
+                ok: true,
+                nodes: cachedNodes,
+                source: 'firestore_cache',
+                fetchedAtMs,
+                sources: Array.isArray(d.sources) ? d.sources : undefined,
+              };
+              memoryCache.set(cleanTicker, { result: res, cachedAtMs: fetchedAtMs });
+              return res;
+            }
+          }
+        } catch {
+          // Ignore Firestore read errors and proceed to live fetch
+        }
+      }
+    }
+
+    if (!GEMINI_API_KEY) {
+      return {
+        ok: false,
+        nodes: [],
+        source: 'fallback',
+        error: 'Add EXPO_PUBLIC_GEMINI_API_KEY in .env to fetch live supply chains from the web.',
+      };
+    }
+
+    try {
+      let live: {
+        nodes: SupplyChainNode[];
+        sources: WebSourceLink[];
+        status?: number;
+        error?: string;
+      } = { nodes: [], sources: [] };
+
+      // 1) Try live web search grounding when not recently rate-limited
+      if (Date.now() >= searchGroundingBlockedUntil) {
+        live = await callGeminiSupplyChain(stock, true);
+      }
+
+      // 2) Fallback to structured JSON generation with 503 retries & model fallback
+      if (live.nodes.length === 0) {
+        live = await callGeminiSupplyChain(stock, false);
+      }
+
+      if (live.nodes.length === 0) {
+        return {
+          ok: false,
+          nodes: [],
+          source: 'fallback',
+          error: live.error || 'Live supply chain fetch returned no nodes.',
+        };
+      }
+
+      const nowMs = Date.now();
+      const result: DynamicSupplyChainResult = {
+        ok: true,
+        nodes: live.nodes,
+        source: 'live_web',
+        fetchedAtMs: nowMs,
+        sources: live.sources.length > 0 ? live.sources : undefined,
+      };
+      memoryCache.set(cleanTicker, { result, cachedAtMs: nowMs });
+
+      if (firebaseDb) {
+        try {
+          await setDoc(
+            doc(firebaseDb, 'supplyChains', cleanTicker),
+            {
+              ticker: cleanTicker,
+              schemaVersion: SPLC_SCHEMA_VERSION,
+              nodes: live.nodes,
+              sources: Array.isArray(live.sources)
+                ? live.sources.slice(0, 8)
+                : [],
+              source: 'live_web',
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          );
+        } catch (err) {
+          console.warn('[SPLC] Firestore write failed:', err);
+        }
+      }
+
+      return result;
+    } catch (err) {
+      return {
+        ok: false,
+        nodes: [],
+        source: 'fallback',
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Network error fetching live supply chain.',
+      };
+    }
+  })();
+
+  inFlightRequests.set(inFlightKey, task);
+  try {
+    return await task;
+  } finally {
+    inFlightRequests.delete(inFlightKey);
   }
 }

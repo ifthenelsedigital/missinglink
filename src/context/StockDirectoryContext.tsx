@@ -20,6 +20,7 @@ import {
 export interface SupplyChainMeta {
   source: 'live_web' | 'firestore_cache' | 'curated';
   fetchedAt?: string;
+  fetchedAtMs?: number;
 }
 
 interface StockDirectoryContextValue {

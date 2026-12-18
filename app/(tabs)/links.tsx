@@ -27,6 +27,7 @@ import { useStockDirectory } from '../../src/context/StockDirectoryContext';
 import { SupplyChainNode } from '../../src/data/indianStocks';
 import {
   fetchDynamicSupplyChain,
+  isSplcCacheFresh,
   WebSourceLink,
 } from '../../src/services/dynamicSupplyChain';
 import {
@@ -103,34 +104,117 @@ export default function LinksScreen() {
     [spotlightStock],
   );
 
+  const currentSplcError = splcErrorsByTicker[stock.ticker] ?? null;
+  const currentSplcSources = splcSourcesByTicker[stock.ticker] ?? [];
+  const currentSplcMeta = supplyChainMeta[stock.ticker];
+  const isSplcHydrated =
+    currentSplcMeta?.source === 'live_web' ||
+    currentSplcMeta?.source === 'firestore_cache';
+  const isAutoFetchingSplc = !isSplcHydrated && !currentSplcError;
+
+  const spotlightMeta = supplyChainMeta[spotlightStock.ticker];
+  const isSpotlightHydrated =
+    spotlightMeta?.source === 'live_web' ||
+    spotlightMeta?.source === 'firestore_cache';
+
+  const {
+    ticker: focalTicker,
+    name: focalName,
+    sector: focalSector,
+    industry: focalIndustry,
+  } = stock;
+  const {
+    ticker: spotTicker,
+    name: spotName,
+    sector: spotSector,
+    industry: spotIndustry,
+  } = spotlightStock;
+
   useEffect(() => {
-    if (stock.supplyChain.length > 0) return;
+    if (isSplcHydrated && isSplcCacheFresh(currentSplcMeta?.fetchedAtMs)) {
+      return;
+    }
+
     let cancelled = false;
     (async () => {
-      const res = await fetchDynamicSupplyChain(stock, false);
+      const res = await fetchDynamicSupplyChain(
+        {
+          ticker: focalTicker,
+          name: focalName,
+          sector: focalSector,
+          industry: focalIndustry,
+        },
+        false,
+      );
       if (cancelled) return;
-      if (res.nodes.length > 0) {
-        setStockSupplyChain(stock.ticker, res.nodes, {
+      if (res.ok && res.nodes.length > 0) {
+        setStockSupplyChain(focalTicker, res.nodes, {
           source: res.source === 'fallback' ? 'curated' : res.source,
+          fetchedAtMs: res.fetchedAtMs,
         });
         if (res.sources) {
           setSplcSourcesByTicker((prev) => ({
             ...prev,
-            [stock.ticker]: res.sources ?? [],
+            [focalTicker]: res.sources ?? [],
           }));
         }
-        setSplcErrorsByTicker((prev) => ({ ...prev, [stock.ticker]: null }));
+        setSplcErrorsByTicker((prev) => ({ ...prev, [focalTicker]: null }));
       } else if (res.error) {
         setSplcErrorsByTicker((prev) => ({
           ...prev,
-          [stock.ticker]: res.error ?? 'Could not fetch live supply chain.',
+          [focalTicker]: res.error ?? 'Could not fetch live supply chain.',
         }));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [stock, setStockSupplyChain]);
+  }, [
+    focalTicker,
+    focalName,
+    focalSector,
+    focalIndustry,
+    isSplcHydrated,
+    currentSplcMeta?.fetchedAtMs,
+    setStockSupplyChain,
+  ]);
+
+  useEffect(() => {
+    if (isSpotlightHydrated && isSplcCacheFresh(spotlightMeta?.fetchedAtMs)) {
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      const res = await fetchDynamicSupplyChain(
+        {
+          ticker: spotTicker,
+          name: spotName,
+          sector: spotSector,
+          industry: spotIndustry,
+        },
+        false,
+      );
+      if (cancelled) return;
+      if (res.ok && res.nodes.length > 0) {
+        setStockSupplyChain(spotTicker, res.nodes, {
+          source: res.source === 'fallback' ? 'curated' : res.source,
+          fetchedAtMs: res.fetchedAtMs,
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    spotTicker,
+    spotName,
+    spotSector,
+    spotIndustry,
+    isSpotlightHydrated,
+    spotlightMeta?.fetchedAtMs,
+    setStockSupplyChain,
+  ]);
 
   const filteredCompanies = useMemo(() => {
     const q = companyQuery.trim().toLowerCase();
@@ -161,18 +245,15 @@ export default function LinksScreen() {
   const currentPanelAi = inspectedStock
     ? panelAiByTicker[inspectedStock.ticker] ?? null
     : null;
-  const currentSplcError = splcErrorsByTicker[stock.ticker] ?? null;
-  const currentSplcSources = splcSourcesByTicker[stock.ticker] ?? [];
-  const currentSplcMeta = supplyChainMeta[stock.ticker];
-  const isAutoFetchingSplc = stock.supplyChain.length === 0 && !currentSplcError;
 
   const rankedNodes = useMemo(() => {
+    if (!isSplcHydrated) return [];
     const base =
       roleFilter === 'All'
         ? stock.supplyChain
         : stock.supplyChain.filter((n) => n.role === roleFilter);
     return [...base].sort((a, b) => b.weight - a.weight);
-  }, [stock.supplyChain, roleFilter]);
+  }, [isSplcHydrated, stock.supplyChain, roleFilter]);
 
   const effectiveSource = pathSourceOverride ?? stock.ticker;
   const effectiveTarget =
@@ -218,9 +299,10 @@ export default function LinksScreen() {
   const handleRefreshLiveSplc = async () => {
     setSplcRefreshing(true);
     const res = await fetchDynamicSupplyChain(stock, true);
-    if (res.nodes.length > 0) {
+    if (res.ok && res.nodes.length > 0) {
       setStockSupplyChain(stock.ticker, res.nodes, {
         source: res.source === 'fallback' ? 'curated' : res.source,
+        fetchedAtMs: res.fetchedAtMs,
       });
       if (res.sources) {
         setSplcSourcesByTicker((prev) => ({
@@ -432,37 +514,46 @@ export default function LinksScreen() {
                   </View>
                 </View>
                 <View style={styles.spotlightPillsWrap}>
-                  {spotlightStock.supplyChain.slice(0, 5).map((node) => (
-                    <Pressable
-                      key={`spnode-${node.ticker}`}
-                      onPress={() => {
-                        setSelectedNodeTicker(node.ticker);
-                        setInspectedTicker(node.ticker);
-                      }}
-                      style={[
-                        styles.miniNodePill,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.border,
-                        },
-                      ]}
-                    >
-                      <View
+                  {!isSpotlightHydrated ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <ActivityIndicator size="small" color={colors.accent} />
+                      <Text style={[type.bodySmall, { color: colors.textSecondary }]}>
+                        Loading live SPLC...
+                      </Text>
+                    </View>
+                  ) : (
+                    spotlightStock.supplyChain.slice(0, 5).map((node) => (
+                      <Pressable
+                        key={`spnode-${node.ticker}`}
+                        onPress={() => {
+                          setSelectedNodeTicker(node.ticker);
+                          setInspectedTicker(node.ticker);
+                        }}
                         style={[
-                          styles.miniDot,
-                          { backgroundColor: roleColor(node.role) },
-                        ]}
-                      />
-                      <Text
-                        style={[
-                          type.labelSmall,
-                          { color: colors.textPrimary },
+                          styles.miniNodePill,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                          },
                         ]}
                       >
-                        {node.ticker} · {node.role}
-                      </Text>
-                    </Pressable>
-                  ))}
+                        <View
+                          style={[
+                            styles.miniDot,
+                            { backgroundColor: roleColor(node.role) },
+                          ]}
+                        />
+                        <Text
+                          style={[
+                            type.labelSmall,
+                            { color: colors.textPrimary },
+                          ]}
+                        >
+                          {node.ticker} · {node.role}
+                        </Text>
+                      </Pressable>
+                    ))
+                  )}
                 </View>
               </View>
             </View>
@@ -815,20 +906,52 @@ export default function LinksScreen() {
                     },
                   ]}
                 >
-                  {isAutoFetchingSplc || (splcRefreshing && stock.supplyChain.length === 0) ? (
+                  {isSplcHydrated && currentSplcError && (
+                    <Text
+                      style={[
+                        type.bodySmall,
+                        {
+                          color: colors.champagne,
+                          textAlign: 'center',
+                          paddingTop: 6,
+                        },
+                      ]}
+                    >
+                      Refresh warning: {currentSplcError}
+                    </Text>
+                  )}
+
+                  {isAutoFetchingSplc || (splcRefreshing && !isSplcHydrated) ? (
                     <View style={styles.splcLoadingBox}>
                       <ActivityIndicator size="small" color={colors.accent} />
                       <Text style={[type.bodySmall, { marginTop: 8 }]}>
                         Fetching live supply chain from web for {stock.ticker}...
                       </Text>
                     </View>
-                  ) : currentSplcError && stock.supplyChain.length === 0 ? (
+                  ) : !isSplcHydrated && currentSplcError ? (
                     <View style={styles.splcLoadingBox}>
                       <Text style={[type.bodySmall, { color: colors.champagne, textAlign: 'center' }]}>
                         {currentSplcError}
                       </Text>
+                      <Pressable
+                        onPress={handleRefreshLiveSplc}
+                        style={[
+                          styles.summaryPill,
+                          styles.refreshPillBtn,
+                          {
+                            marginTop: 12,
+                            backgroundColor: colors.accentMuted,
+                            borderColor: colors.borderHighlight,
+                          },
+                        ]}
+                      >
+                        <Ionicons name="refresh" size={12} color={colors.accent} />
+                        <Text style={[type.labelSmall, { color: colors.accent }]}>
+                          Retry Live Fetch
+                        </Text>
+                      </Pressable>
                     </View>
-                  ) : (
+                  ) : isSplcHydrated && stock.supplyChain.length > 0 ? (
                     <>
                       <SupplyChainGraph
                         stock={stock}
@@ -855,7 +978,7 @@ export default function LinksScreen() {
                         Tap any node to open its live stock card on the right · Use +/- to zoom
                       </Text>
                     </>
-                  )}
+                  ) : null}
                 </View>
               </View>
 

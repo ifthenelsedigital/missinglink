@@ -29,6 +29,7 @@ import { useWatchlist } from '../../src/context/WatchlistContext';
 import { SupplyChainNode } from '../../src/data/indianStocks';
 import {
   fetchDynamicSupplyChain,
+  isSplcCacheFresh,
   WebSourceLink,
 } from '../../src/services/dynamicSupplyChain';
 import {
@@ -69,41 +70,81 @@ export default function StockDetailScreen() {
   const [selectedNode, setSelectedNode] = useState<SupplyChainNode | null>(null);
   const [tradeStockTicker, setTradeStockTicker] = useState<string | null>(null);
 
+  const currentGemini = geminiByTicker[stock.ticker] ?? null;
+  const currentSplcError = splcErrorsByTicker[stock.ticker] ?? null;
+  const currentSplcSources = splcSourcesByTicker[stock.ticker] ?? [];
+  const currentSplcMeta = supplyChainMeta[stock.ticker];
+  const isSplcHydrated =
+    currentSplcMeta?.source === 'live_web' ||
+    currentSplcMeta?.source === 'firestore_cache';
+  const isAutoFetchingSplc =
+    sectionTab === 'links' && !isSplcHydrated && !currentSplcError;
+
+  const {
+    ticker: stockTicker,
+    name: stockName,
+    sector: stockSector,
+    industry: stockIndustry,
+  } = stock;
+
   useEffect(() => {
-    if (sectionTab !== 'links' || stock.supplyChain.length > 0) return;
+    if (sectionTab !== 'links') return;
+    if (isSplcHydrated && isSplcCacheFresh(currentSplcMeta?.fetchedAtMs)) {
+      return;
+    }
+
     let cancelled = false;
     (async () => {
-      const res = await fetchDynamicSupplyChain(stock, false);
+      const res = await fetchDynamicSupplyChain(
+        {
+          ticker: stockTicker,
+          name: stockName,
+          sector: stockSector,
+          industry: stockIndustry,
+        },
+        false,
+      );
       if (cancelled) return;
-      if (res.nodes.length > 0) {
-        setStockSupplyChain(stock.ticker, res.nodes, {
+      if (res.ok && res.nodes.length > 0) {
+        setStockSupplyChain(stockTicker, res.nodes, {
           source: res.source === 'fallback' ? 'curated' : res.source,
+          fetchedAtMs: res.fetchedAtMs,
         });
         if (res.sources) {
           setSplcSourcesByTicker((prev) => ({
             ...prev,
-            [stock.ticker]: res.sources ?? [],
+            [stockTicker]: res.sources ?? [],
           }));
         }
-        setSplcErrorsByTicker((prev) => ({ ...prev, [stock.ticker]: null }));
+        setSplcErrorsByTicker((prev) => ({ ...prev, [stockTicker]: null }));
       } else if (res.error) {
         setSplcErrorsByTicker((prev) => ({
           ...prev,
-          [stock.ticker]: res.error ?? 'Could not load supply chain.',
+          [stockTicker]: res.error ?? 'Could not load supply chain.',
         }));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [sectionTab, stock, setStockSupplyChain]);
+  }, [
+    sectionTab,
+    stockTicker,
+    stockName,
+    stockSector,
+    stockIndustry,
+    isSplcHydrated,
+    currentSplcMeta?.fetchedAtMs,
+    setStockSupplyChain,
+  ]);
 
   const handleRefreshLiveSplc = async () => {
     setSplcRefreshing(true);
     const res = await fetchDynamicSupplyChain(stock, true);
-    if (res.nodes.length > 0) {
+    if (res.ok && res.nodes.length > 0) {
       setStockSupplyChain(stock.ticker, res.nodes, {
         source: res.source === 'fallback' ? 'curated' : res.source,
+        fetchedAtMs: res.fetchedAtMs,
       });
       if (res.sources) {
         setSplcSourcesByTicker((prev) => ({
@@ -120,13 +161,6 @@ export default function StockDetailScreen() {
     }
     setSplcRefreshing(false);
   };
-
-  const currentGemini = geminiByTicker[stock.ticker] ?? null;
-  const currentSplcError = splcErrorsByTicker[stock.ticker] ?? null;
-  const currentSplcSources = splcSourcesByTicker[stock.ticker] ?? [];
-  const currentSplcMeta = supplyChainMeta[stock.ticker];
-  const isAutoFetchingSplc =
-    sectionTab === 'links' && stock.supplyChain.length === 0 && !currentSplcError;
 
   const handleAnalyzeGemini = async () => {
     setGeminiLoading(true);
@@ -611,12 +645,10 @@ export default function StockDetailScreen() {
                   <Text style={type.sectionHeader}>Supply Chain Nodes</Text>
                   <Text style={[type.bodySmall, { fontSize: 11 }]}>
                     {currentSplcMeta?.source === 'live_web'
-                      ? 'Fetched live from web search'
+                      ? 'Fetched live from web (cached 48h)'
                       : currentSplcMeta?.source === 'firestore_cache'
-                      ? 'Synced from Cloud Firestore cache'
-                      : stock.supplyChain.length > 0
-                      ? 'Verified corporate supply links'
-                      : 'Ready to fetch live web links'}
+                      ? 'Synced from Cloud Firestore cache (48h TTL)'
+                      : 'Fetching live supply chain...'}
                   </Text>
                 </View>
                 <View style={styles.linksActionsRow}>
@@ -655,6 +687,26 @@ export default function StockDetailScreen() {
                 </View>
               </View>
 
+              {isSplcHydrated && currentSplcError && (
+                <View style={[styles.padH, { marginBottom: 10 }]}>
+                  <View
+                    style={[
+                      styles.card,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.champagne,
+                        paddingVertical: 10,
+                        paddingHorizontal: 14,
+                      },
+                    ]}
+                  >
+                    <Text style={[type.bodySmall, { color: colors.champagne }]}>
+                      Refresh warning: {currentSplcError}
+                    </Text>
+                  </View>
+                </View>
+              )}
+
               <View
                 style={
                   isDesktop && inspectedPeerStock
@@ -680,27 +732,43 @@ export default function StockDetailScreen() {
                         },
                       ]}
                     >
-                      {isAutoFetchingSplc || (splcRefreshing && stock.supplyChain.length === 0) ? (
+                      {isAutoFetchingSplc || splcRefreshing ? (
                         <View style={styles.splcLoadingBox}>
                           <ActivityIndicator size="small" color={colors.accent} />
                           <Text style={[type.bodySmall, { marginTop: 8 }]}>
                             Fetching live supply chain from web for {stock.ticker}...
                           </Text>
                         </View>
-                      ) : currentSplcError && stock.supplyChain.length === 0 ? (
+                      ) : !isSplcHydrated && currentSplcError ? (
                         <View style={styles.splcLoadingBox}>
                           <Text style={[type.bodySmall, { color: colors.champagne, textAlign: 'center' }]}>
                             {currentSplcError}
                           </Text>
+                          <Pressable
+                            onPress={handleRefreshLiveSplc}
+                            style={[
+                              styles.candleBtn,
+                              {
+                                marginTop: 12,
+                                backgroundColor: colors.surface,
+                                borderColor: colors.borderHighlight,
+                              },
+                            ]}
+                          >
+                            <Ionicons name="refresh" size={13} color={colors.accent} />
+                            <Text style={[type.labelSmall, { color: colors.accent }]}>
+                              Retry Live Fetch
+                            </Text>
+                          </Pressable>
                         </View>
-                      ) : (
+                      ) : isSplcHydrated && stock.supplyChain.length > 0 ? (
                         <SupplyChainGraph
                           stock={stock}
                           selectedTicker={activeNode?.ticker}
                           onNodeTap={setSelectedNode}
                           height={310}
                         />
-                      )}
+                      ) : null}
                     </View>
                   </View>
 
