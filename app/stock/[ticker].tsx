@@ -645,9 +645,9 @@ export default function StockDetailScreen() {
                   <Text style={type.sectionHeader}>Supply Chain Nodes</Text>
                   <Text style={[type.bodySmall, { fontSize: 11 }]}>
                     {currentSplcMeta?.source === 'live_web'
-                      ? 'Fetched live from web (cached 48h)'
+                      ? 'Fetched live from web'
                       : currentSplcMeta?.source === 'firestore_cache'
-                      ? 'Synced from Cloud Firestore cache (48h TTL)'
+                      ? 'Synced live supply chain'
                       : 'Fetching live supply chain...'}
                   </Text>
                 </View>
