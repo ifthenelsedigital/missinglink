@@ -62,6 +62,7 @@ export interface IndianStock {
   aiRisks: string;
   researchFocus: string;
   logoUrl?: string;
+  tvSymbol?: string;
   sparkline1D: number[];
   sparkline1W: number[];
   sparkline1M: number[];

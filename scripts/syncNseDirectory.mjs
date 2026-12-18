@@ -73,6 +73,8 @@ async function fetchTradingViewMetaMap() {
 
   const payload = await res.json();
   const metaMap = new Map();
+  const bseSymbols = new Set();
+  const nseSymbols = new Set();
 
   for (const row of payload?.data ?? []) {
     const sym = typeof row?.d?.[0] === 'string' ? row.d[0].trim().toUpperCase() : '';
@@ -81,7 +83,12 @@ async function fetchTradingViewMetaMap() {
     const logoid = typeof row?.d?.[3] === 'string' ? row.d[3].trim() : '';
     if (!sym) continue;
 
-    const isNse = typeof row?.s === 'string' && row.s.startsWith('NSE:');
+    const fullSym = typeof row?.s === 'string' ? row.s.trim().toUpperCase() : '';
+    const isNse = fullSym.startsWith('NSE:');
+    const isBse = fullSym.startsWith('BSE:');
+    if (isBse) bseSymbols.add(sym);
+    if (isNse) nseSymbols.add(sym);
+
     const existing = metaMap.get(sym);
     if (!existing || isNse) {
       metaMap.set(sym, {
@@ -92,7 +99,7 @@ async function fetchTradingViewMetaMap() {
     }
   }
 
-  return metaMap;
+  return { metaMap, bseSymbols, nseSymbols };
 }
 
 async function fetchNifty500IndustryMap() {
@@ -132,10 +139,9 @@ async function fetchNifty500IndustryMap() {
 function getTvMeta(symbol, tvMetaMap) {
   const clean = symbol.trim().toUpperCase();
   const candidates = [
-    clean,
-    clean.replace(/-/g, '_'),
-    clean.replace(/&/g, '_'),
     SYMBOL_ALIASES[clean],
+    clean,
+    clean.replace(/[&-]/g, '_'),
   ].filter(Boolean);
 
   for (const candidate of candidates) {
@@ -148,10 +154,9 @@ function getTvMeta(symbol, tvMetaMap) {
 function resolveLogoId(symbol, tvMetaMap) {
   const clean = symbol.trim().toUpperCase();
   const candidates = [
-    clean,
-    clean.replace(/-/g, '_'),
-    clean.replace(/&/g, '_'),
     SYMBOL_ALIASES[clean],
+    clean,
+    clean.replace(/[&-]/g, '_'),
   ].filter(Boolean);
 
   for (const candidate of candidates) {
@@ -161,8 +166,25 @@ function resolveLogoId(symbol, tvMetaMap) {
   return '';
 }
 
+function resolveTvSymbol(symbol, bseSymbols, nseSymbols) {
+  const clean = symbol.trim().toUpperCase();
+  const candidates = [
+    SYMBOL_ALIASES[clean],
+    clean,
+    clean.replace(/[&-]/g, '_'),
+  ].filter(Boolean);
+
+  for (const c of candidates) {
+    if (bseSymbols.has(c)) return `BSE:${c}`;
+  }
+  for (const c of candidates) {
+    if (nseSymbols.has(c)) return `NSE:${c}`;
+  }
+  return `NSE:${clean.replace(/[&-]/g, '_')}`;
+}
+
 async function main() {
-  const [equityRes, niftyIndustryMap, tvMetaMap] = await Promise.all([
+  const [equityRes, niftyIndustryMap, tvData] = await Promise.all([
     fetch(NSE_EQUITY_L_URL, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
@@ -176,6 +198,8 @@ async function main() {
   if (!equityRes.ok) {
     throw new Error(`NSE EQUITY_L archive returned HTTP ${equityRes.status}`);
   }
+
+  const { metaMap: tvMetaMap, bseSymbols, nseSymbols } = tvData;
 
   const csv = await equityRes.text();
   const lines = csv
@@ -199,8 +223,10 @@ async function main() {
     throw new Error('Missing expected columns in NSE EQUITY_L header.');
   }
 
-  const outLines = ['Company Name,Industry,Symbol,Series,ISIN Code,LogoId'];
+  const outLines = ['Company Name,Industry,Symbol,Series,ISIN Code,LogoId,TvSymbol'];
   let matchedLogoCount = 0;
+  let bseCount = 0;
+  let nseOnlyCount = 0;
   let equityCount = 0;
 
   for (let i = 1; i < lines.length; i++) {
@@ -219,12 +245,15 @@ async function main() {
       tvMeta?.sector ||
       'NSE Listed Equity';
     const logoId = resolveLogoId(symbol, tvMetaMap);
+    const tvSymbol = resolveTvSymbol(symbol, bseSymbols, nseSymbols);
 
     if (logoId) matchedLogoCount++;
+    if (tvSymbol.startsWith('BSE:')) bseCount++;
+    else nseOnlyCount++;
     equityCount++;
 
     outLines.push(
-      [companyName, industry, symbol, series, isin, logoId]
+      [companyName, industry, symbol, series, isin, logoId, tvSymbol]
         .map(escapeCsvField)
         .join(','),
     );
@@ -233,7 +262,7 @@ async function main() {
   fs.mkdirSync(path.dirname(OUT_FILE), { recursive: true });
   fs.writeFileSync(OUT_FILE, `${outLines.join('\n')}\n`, 'utf8');
   console.log(
-    `Synced ${equityCount} NSE listed equities (${matchedLogoCount} with TradingView LogoId) to ${OUT_FILE}`,
+    `Synced ${equityCount} NSE equities (${matchedLogoCount} logos, ${bseCount} BSE:, ${nseOnlyCount} NSE:) to ${OUT_FILE}`,
   );
 }
 

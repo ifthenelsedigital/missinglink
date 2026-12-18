@@ -1,9 +1,23 @@
-import React, { useMemo } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
+import { useStockDirectory } from '../context/StockDirectoryContext';
 import { useTheme } from '../theme/ThemeContext';
+import { FontFamily } from '../theme/typography';
 
-export function toTradingViewSymbol(ticker: string): string {
+export function toTradingViewSymbol(ticker: string, tvSymbol?: string): string {
+  if (tvSymbol && (tvSymbol.startsWith('BSE:') || tvSymbol.startsWith('NSE:'))) {
+    return tvSymbol;
+  }
   const clean = ticker.trim().toUpperCase();
   if (clean === 'M&M') {
     return 'BSE:M_M';
@@ -14,7 +28,7 @@ export function toTradingViewSymbol(ticker: string): string {
   if (clean === 'TATAMOTORS') {
     return 'BSE:TMPV';
   }
-  return `BSE:${clean.replace(/&/g, '_')}`;
+  return `BSE:${clean.replace(/[&-]/g, '_')}`;
 }
 
 interface TradingViewWidgetProps {
@@ -220,6 +234,312 @@ export function TradingViewTickerTape({ height = 74 }: { height?: number }) {
   );
 }
 
+interface ScannerQuote {
+  close: number | null;
+  change: number | null;
+  changeAbs: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  volume: number | null;
+  high52W: number | null;
+  low52W: number | null;
+  marketCap: number | null;
+  peRatio: number | null;
+  perfW: number | null;
+  perf1M: number | null;
+  perf6M: number | null;
+  perfY: number | null;
+}
+
+function formatInr(val: number | null): string {
+  if (val === null || !Number.isFinite(val)) return 'N/A';
+  return `₹${val.toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function formatMarketCapCr(val: number | null): string {
+  if (val === null || !Number.isFinite(val) || val <= 0) return 'N/A';
+  const cr = val / 1e7;
+  if (cr >= 100000) return `₹${(cr / 100000).toFixed(2)}L Cr`;
+  return `₹${cr.toLocaleString('en-IN', { maximumFractionDigits: 0 })} Cr`;
+}
+
+function formatPerf(val: number | null): string {
+  if (val === null || !Number.isFinite(val)) return 'N/A';
+  return `${val >= 0 ? '+' : ''}${val.toFixed(2)}%`;
+}
+
+function NseOnlyMarketCard({
+  tvSymbol,
+  name,
+  mode,
+  height,
+}: {
+  tvSymbol: string;
+  name: string;
+  mode: 'overview' | 'chart' | 'financials';
+  height: number;
+}) {
+  const { colors, isDark } = useTheme();
+  const [quote, setQuote] = useState<ScannerQuote | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const res = await fetch('https://scanner.tradingview.com/india/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+          body: JSON.stringify({
+            symbols: { tickers: [tvSymbol], query: { types: [] } },
+            columns: [
+              'name',
+              'description',
+              'close',
+              'change',
+              'change_abs',
+              'open',
+              'high',
+              'low',
+              'volume',
+              'price_52_week_high',
+              'price_52_week_low',
+              'market_cap_basic',
+              'price_earnings_ttm',
+              'Perf.W',
+              'Perf.1M',
+              'Perf.6M',
+              'Perf.Y',
+            ],
+          }),
+        });
+        if (!res.ok) return;
+        const payload = (await res.json()) as {
+          data?: { d?: (string | number | null)[] }[];
+        };
+        const d = payload.data?.[0]?.d;
+        if (!cancelled && Array.isArray(d)) {
+          const num = (idx: number) =>
+            typeof d[idx] === 'number' ? (d[idx] as number) : null;
+          setQuote({
+            close: num(2),
+            change: num(3),
+            changeAbs: num(4),
+            open: num(5),
+            high: num(6),
+            low: num(7),
+            volume: num(8),
+            high52W: num(9),
+            low52W: num(10),
+            marketCap: num(11),
+            peRatio: num(12),
+            perfW: num(13),
+            perf1M: num(14),
+            perf6M: num(15),
+            perfY: num(16),
+          });
+        }
+      } catch {
+        // Keep card readable with external link if scanner request fails
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [tvSymbol]);
+
+  const isUp = (quote?.change ?? 0) >= 0;
+  const trendColor = isUp ? colors.positive : colors.negative;
+  const sign = isUp ? '+' : '';
+  const tvUrl = `https://www.tradingview.com/symbols/${tvSymbol.replace(':', '-')}/`;
+
+  return (
+    <View
+      style={[
+        styles.wrapper,
+        styles.nseCard,
+        {
+          minHeight: Math.min(height, 340),
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      <View style={styles.nseTopRow}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            style={[styles.nseName, { color: colors.textPrimary }]}
+            numberOfLines={1}
+          >
+            {name}
+          </Text>
+          <Text style={[styles.nseSub, { color: colors.textMuted }]}>
+            {tvSymbol} · NSE-Only Listing
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.nseBadge,
+            { backgroundColor: colors.accentMuted, borderColor: colors.borderHighlight },
+          ]}
+        >
+          <Text style={[styles.nseBadgeText, { color: colors.accent }]}>
+            {mode === 'financials' ? 'Fundamentals' : 'Live Quote'}
+          </Text>
+        </View>
+      </View>
+
+      {loading ? (
+        <View style={styles.nseCenterBox}>
+          <ActivityIndicator size="small" color={colors.accent} />
+          <Text style={[styles.nseSub, { color: colors.textSecondary, marginTop: 8 }]}>
+            Fetching live NSE data for {tvSymbol}...
+          </Text>
+        </View>
+      ) : quote && quote.close !== null ? (
+        <View style={styles.nseBody}>
+          <View style={styles.nsePriceRow}>
+            <Text style={[styles.nsePrice, { color: colors.textPrimary }]}>
+              {formatInr(quote.close)}
+            </Text>
+            {quote.change !== null && quote.changeAbs !== null && (
+              <View style={styles.nseChangeWrap}>
+                <Ionicons
+                  name={isUp ? 'caret-up' : 'caret-down'}
+                  size={13}
+                  color={trendColor}
+                />
+                <Text style={[styles.nseChange, { color: trendColor }]}>
+                  {`${sign}${quote.change.toFixed(2)}% (${sign}${quote.changeAbs.toFixed(2)})`}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.nseMetricsGrid}>
+            {[
+              ['Market Cap', formatMarketCapCr(quote.marketCap)],
+              [
+                'P/E (TTM)',
+                quote.peRatio !== null ? quote.peRatio.toFixed(2) : 'N/A',
+              ],
+              ['Day Range', `${formatInr(quote.low)} - ${formatInr(quote.high)}`],
+              [
+                '52W Range',
+                `${formatInr(quote.low52W)} - ${formatInr(quote.high52W)}`,
+              ],
+              [
+                'Volume',
+                quote.volume !== null
+                  ? quote.volume.toLocaleString('en-IN')
+                  : 'N/A',
+              ],
+              ['Open', formatInr(quote.open)],
+            ].map(([label, value]) => (
+              <View
+                key={label}
+                style={[
+                  styles.nseMetricTile,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.nseMetricLabel, { color: colors.textMuted }]}>
+                  {label}
+                </Text>
+                <Text
+                  style={[styles.nseMetricVal, { color: colors.textPrimary }]}
+                  numberOfLines={1}
+                >
+                  {value}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.nsePerfRow}>
+            {(
+              [
+                ['1W', quote.perfW],
+                ['1M', quote.perf1M],
+                ['6M', quote.perf6M],
+                ['1Y', quote.perfY],
+              ] as const
+            ).map(([period, val]) => {
+              const pColor =
+                val === null
+                  ? colors.textMuted
+                  : val >= 0
+                  ? colors.positive
+                  : colors.negative;
+              return (
+                <View
+                  key={period}
+                  style={[
+                    styles.nsePerfPill,
+                    {
+                      backgroundColor: colors.surfaceElevated,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.nseMetricLabel, { color: colors.textMuted }]}>
+                    {period}
+                  </Text>
+                  <Text style={[styles.nsePerfVal, { color: pColor }]}>
+                    {formatPerf(val)}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      ) : (
+        <View style={styles.nseCenterBox}>
+          <Text style={[styles.nseSub, { color: colors.textSecondary, textAlign: 'center' }]}>
+            Live quote preview unavailable for {tvSymbol}. Open on TradingView directly below.
+          </Text>
+        </View>
+      )}
+
+      <View style={styles.nseFooterRow}>
+        <Pressable
+          onPress={() => Linking.openURL(tvUrl)}
+          style={[styles.nseCtaBtn, { backgroundColor: colors.accent }]}
+        >
+          <Ionicons
+            name="open-outline"
+            size={14}
+            color={isDark ? '#041918' : '#FFFFFF'}
+          />
+          <Text
+            style={[
+              styles.nseCtaText,
+              { color: isDark ? '#041918' : '#FFFFFF' },
+            ]}
+          >
+            Open Interactive Chart on TradingView
+          </Text>
+        </Pressable>
+        <Text style={[styles.nseAttrText, { color: colors.textMuted }]}>
+          Data by TradingView
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 export function TradingViewSymbolOverview({
   ticker,
   name,
@@ -230,14 +550,21 @@ export function TradingViewSymbolOverview({
   height?: number;
 }) {
   const { isDark, colors } = useTheme();
-  const tvSymbol = useMemo(() => toTradingViewSymbol(ticker), [ticker]);
+  const { getStock, hasStockInDirectory } = useStockDirectory();
+  const clean = ticker.trim().toUpperCase();
+  const dirStock = hasStockInDirectory(clean) ? getStock(clean) : null;
+  const tvSymbol = useMemo(
+    () => toTradingViewSymbol(ticker, dirStock?.tvSymbol),
+    [ticker, dirStock?.tvSymbol],
+  );
+  const resolvedName = name || dirStock?.name || ticker;
 
   const html = useMemo(
     () =>
       wrapWidgetHtml(
         'https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js',
         {
-          symbols: [[name, `${tvSymbol}|1M`]],
+          symbols: [[resolvedName, `${tvSymbol}|1M`]],
           chartOnly: false,
           width: '100%',
           height: '100%',
@@ -273,8 +600,19 @@ export function TradingViewSymbolOverview({
         isDark,
         colors.surface,
       ),
-    [tvSymbol, name, isDark, colors.accent, colors.surface],
+    [tvSymbol, resolvedName, isDark, colors.accent, colors.surface],
   );
+
+  if (tvSymbol.startsWith('NSE:')) {
+    return (
+      <NseOnlyMarketCard
+        tvSymbol={tvSymbol}
+        name={resolvedName}
+        mode="overview"
+        height={height}
+      />
+    );
+  }
 
   return (
     <TradingViewEmbedFrame
@@ -414,7 +752,14 @@ export function TradingViewChart({
   height = 460,
 }: TradingViewWidgetProps) {
   const { isDark, colors } = useTheme();
-  const tvSymbol = useMemo(() => toTradingViewSymbol(ticker), [ticker]);
+  const { getStock, hasStockInDirectory } = useStockDirectory();
+  const clean = ticker.trim().toUpperCase();
+  const dirStock = hasStockInDirectory(clean) ? getStock(clean) : null;
+  const tvSymbol = useMemo(
+    () => toTradingViewSymbol(ticker, dirStock?.tvSymbol),
+    [ticker, dirStock?.tvSymbol],
+  );
+  const resolvedName = dirStock?.name ?? ticker;
 
   const html = useMemo(
     () =>
@@ -447,6 +792,17 @@ export function TradingViewChart({
     [tvSymbol, isDark, colors.surface],
   );
 
+  if (tvSymbol.startsWith('NSE:')) {
+    return (
+      <NseOnlyMarketCard
+        tvSymbol={tvSymbol}
+        name={resolvedName}
+        mode="chart"
+        height={height}
+      />
+    );
+  }
+
   return (
     <TradingViewEmbedFrame
       html={html}
@@ -461,7 +817,14 @@ export function TradingViewFinancials({
   height = 520,
 }: TradingViewWidgetProps) {
   const { isDark, colors } = useTheme();
-  const tvSymbol = useMemo(() => toTradingViewSymbol(ticker), [ticker]);
+  const { getStock, hasStockInDirectory } = useStockDirectory();
+  const clean = ticker.trim().toUpperCase();
+  const dirStock = hasStockInDirectory(clean) ? getStock(clean) : null;
+  const tvSymbol = useMemo(
+    () => toTradingViewSymbol(ticker, dirStock?.tvSymbol),
+    [ticker, dirStock?.tvSymbol],
+  );
+  const resolvedName = dirStock?.name ?? ticker;
 
   const html = useMemo(
     () =>
@@ -484,6 +847,17 @@ export function TradingViewFinancials({
     [tvSymbol, isDark, colors.surface],
   );
 
+  if (tvSymbol.startsWith('NSE:')) {
+    return (
+      <NseOnlyMarketCard
+        tvSymbol={tvSymbol}
+        name={resolvedName}
+        mode="financials"
+        height={height}
+      />
+    );
+  }
+
   return (
     <TradingViewEmbedFrame
       html={html}
@@ -505,5 +879,126 @@ const styles = StyleSheet.create({
   },
   webview: {
     flex: 1,
+  },
+  nseCard: {
+    padding: 16,
+    justifyContent: 'space-between',
+    gap: 14,
+  },
+  nseTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  nseName: {
+    fontFamily: FontFamily.bold,
+    fontSize: 15,
+  },
+  nseSub: {
+    fontFamily: FontFamily.regular,
+    fontSize: 11.5,
+    marginTop: 2,
+  },
+  nseBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  nseBadgeText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 11,
+  },
+  nseCenterBox: {
+    paddingVertical: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nseBody: {
+    gap: 12,
+  },
+  nsePriceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  nsePrice: {
+    fontFamily: FontFamily.numBold,
+    fontSize: 26,
+    fontVariant: ['tabular-nums'],
+  },
+  nseChangeWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  nseChange: {
+    fontFamily: FontFamily.numSemiBold,
+    fontSize: 13.5,
+    fontVariant: ['tabular-nums'],
+  },
+  nseMetricsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  nseMetricTile: {
+    width: '48%',
+    flexGrow: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 2,
+  },
+  nseMetricLabel: {
+    fontFamily: FontFamily.medium,
+    fontSize: 10.5,
+  },
+  nseMetricVal: {
+    fontFamily: FontFamily.numSemiBold,
+    fontSize: 12.5,
+    fontVariant: ['tabular-nums'],
+  },
+  nsePerfRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  nsePerfPill: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    gap: 2,
+  },
+  nsePerfVal: {
+    fontFamily: FontFamily.numBold,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  nseFooterRow: {
+    gap: 6,
+  },
+  nseCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 11,
+  },
+  nseCtaText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12.5,
+  },
+  nseAttrText: {
+    fontFamily: FontFamily.regular,
+    fontSize: 10,
+    textAlign: 'right',
   },
 });

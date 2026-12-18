@@ -102,6 +102,7 @@ export function createDynamicStockRecord(
   industry?: string,
   isin?: string,
   logoUrl?: string,
+  tvSymbol?: string,
 ): IndianStock {
   const cleanTicker = ticker.trim().toUpperCase();
   const cleanName = name?.trim() || cleanTicker;
@@ -135,6 +136,7 @@ export function createDynamicStockRecord(
     aiRisks: `Monitor quarterly margin progression, sector demand cycles, and key supplier/customer concentration across ${cleanIndustry}.`,
     researchFocus: cleanIndustry,
     logoUrl,
+    tvSymbol,
     sparkline1D: [],
     sparkline1W: [],
     sparkline1M: [],
@@ -159,6 +161,7 @@ export function parseNifty500Csv(csvText: string): IndianStock[] {
   const symIdx = headerCols.findIndex((h) => h === 'symbol' || h.includes('symbol'));
   const isinIdx = headerCols.findIndex((h) => h.includes('isin'));
   const logoidIdx = headerCols.findIndex((h) => h.includes('logoid'));
+  const tvSymIdx = headerCols.findIndex((h) => h.includes('tvsymbol'));
 
   if (symIdx === -1 || nameIdx === -1) return [];
 
@@ -175,6 +178,7 @@ export function parseNifty500Csv(csvText: string): IndianStock[] {
     const industry = indIdx >= 0 ? (cols[indIdx] ?? '').trim() : '';
     const isin = isinIdx >= 0 ? (cols[isinIdx] ?? '').trim() : '';
     const logoId = logoidIdx >= 0 ? (cols[logoidIdx] ?? '').trim() : '';
+    const tvSymbol = tvSymIdx >= 0 ? (cols[tvSymIdx] ?? '').trim() : '';
     const resolvedLogoUrl = logoId
       ? `https://s3-symbol-logo.tradingview.com/${logoId}--big.svg`
       : isin.startsWith('INE')
@@ -189,6 +193,7 @@ export function parseNifty500Csv(csvText: string): IndianStock[] {
         ...existing,
         isin: isin || existing.isin,
         logoUrl: resolvedLogoUrl || existing.logoUrl,
+        tvSymbol: tvSymbol || existing.tvSymbol,
       });
     } else {
       parsedMap.set(
@@ -200,6 +205,7 @@ export function parseNifty500Csv(csvText: string): IndianStock[] {
           industry,
           isin,
           resolvedLogoUrl,
+          tvSymbol || undefined,
         ),
       );
     }
