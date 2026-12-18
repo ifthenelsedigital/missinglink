@@ -16,6 +16,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BROKER_LABELS, BrokerTradeSheet } from '../../src/components/BrokerTradeSheet';
 import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
+import { SolidGradientBadge } from '../../src/components/SolidGradientBadge';
 import { StockLogo } from '../../src/components/StockLogo';
 import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
 import { useAuth } from '../../src/context/AuthContext';
@@ -216,7 +217,7 @@ export default function PortfolioHubScreen() {
     if (selectedShockTicker) return selectedShockTicker;
     const firstDep = exposureReport.sharedDependencies[0]?.ticker;
     if (firstDep) return firstDep;
-    return holdings[0]?.ticker ?? 'TATASTEEL';
+    return holdings[0]?.ticker ?? '';
   }, [selectedShockTicker, exposureReport.sharedDependencies, holdings]);
 
   const quotesTickerKey = useMemo(() => {
@@ -526,8 +527,12 @@ export default function PortfolioHubScreen() {
               />
               <Text style={[type.bodySmall, { flex: 1 }]}>
                 {user
-                  ? `Synced with Cloud Firestore · Default broker: ${BROKER_LABELS[preferredBroker]}`
-                  : `Local mode · Sign in to sync portfolio, alerts & ${BROKER_LABELS[preferredBroker]} preference`}
+                  ? preferredBroker
+                    ? `Synced with Cloud Firestore · Default broker: ${BROKER_LABELS[preferredBroker]}`
+                    : 'Synced with Cloud Firestore'
+                  : preferredBroker
+                  ? `Local mode · Sign in to sync portfolio, alerts & ${BROKER_LABELS[preferredBroker]} preference`
+                  : 'Local mode · Sign in to sync portfolio, watchlist & alerts'}
               </Text>
               {!user && (
                 <Text style={[type.labelSmall, { color: colors.accent }]}>
@@ -644,32 +649,10 @@ export default function PortfolioHubScreen() {
                       )}
                     </View>
 
-                    <View
-                      style={[
-                        styles.riskPill,
-                        {
-                          backgroundColor: `${riskBadgeColor(
-                            exposureReport.concentrationLevel,
-                          )}18`,
-                          borderColor: riskBadgeColor(
-                            exposureReport.concentrationLevel,
-                          ),
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          type.labelSmall,
-                          {
-                            color: riskBadgeColor(
-                              exposureReport.concentrationLevel,
-                            ),
-                          },
-                        ]}
-                      >
-                        {exposureReport.concentrationLevel} Concentration
-                      </Text>
-                    </View>
+                    <SolidGradientBadge
+                      label={`${exposureReport.concentrationLevel} Concentration`}
+                      variant={exposureReport.concentrationLevel}
+                    />
                   </View>
 
                   <Text
@@ -700,17 +683,22 @@ export default function PortfolioHubScreen() {
                         style={[
                           styles.outlineBtn,
                           {
-                            backgroundColor: colors.surfaceElevated,
-                            borderColor: colors.borderHighlight,
+                            backgroundColor: colors.buttonSecondaryBg,
+                            borderWidth: 0,
                           },
                         ]}
                       >
                         <Ionicons
                           name="download-outline"
                           size={15}
-                          color={colors.accent}
+                          color={colors.buttonSecondaryText}
                         />
-                        <Text style={[type.labelMedium, { color: colors.accent }]}>
+                        <Text
+                          style={[
+                            type.labelMedium,
+                            { color: colors.buttonSecondaryText },
+                          ]}
+                        >
                           Import Watchlist
                         </Text>
                       </Pressable>
@@ -812,17 +800,22 @@ export default function PortfolioHubScreen() {
                               style={[
                                 styles.miniActionBtn,
                                 {
-                                  backgroundColor: colors.surfaceElevated,
-                                  borderColor: colors.border,
+                                  backgroundColor: colors.buttonNeutralBg,
+                                  borderWidth: 0,
                                 },
                               ]}
                             >
                               <Ionicons
                                 name="git-network-outline"
                                 size={13}
-                                color={colors.accent}
+                                color={colors.buttonNeutralText}
                               />
-                              <Text style={[type.labelSmall, { color: colors.accent }]}>
+                              <Text
+                                style={[
+                                  type.labelSmall,
+                                  { color: colors.buttonNeutralText },
+                                ]}
+                              >
                                 SPLC ({item.stock.supplyChain.length})
                               </Text>
                             </Pressable>
@@ -831,18 +824,25 @@ export default function PortfolioHubScreen() {
                               style={[
                                 styles.miniActionBtn,
                                 {
-                                  backgroundColor: colors.accentMuted,
-                                  borderColor: colors.borderHighlight,
+                                  backgroundColor: colors.buttonSecondaryBg,
+                                  borderWidth: 0,
                                 },
                               ]}
                             >
                               <Ionicons
                                 name="swap-horizontal"
                                 size={13}
-                                color={colors.accent}
+                                color={colors.buttonSecondaryText}
                               />
-                              <Text style={[type.labelSmall, { color: colors.accent }]}>
-                                {BROKER_LABELS[preferredBroker]}
+                              <Text
+                                style={[
+                                  type.labelSmall,
+                                  { color: colors.buttonSecondaryText },
+                                ]}
+                              >
+                                {preferredBroker
+                                  ? BROKER_LABELS[preferredBroker]
+                                  : 'Trade'}
                               </Text>
                             </Pressable>
                             <Pressable
@@ -850,20 +850,20 @@ export default function PortfolioHubScreen() {
                               style={[
                                 styles.miniActionBtn,
                                 {
-                                  backgroundColor: colors.surfaceElevated,
-                                  borderColor: colors.border,
+                                  backgroundColor: colors.buttonNeutralBg,
+                                  borderWidth: 0,
                                 },
                               ]}
                             >
                               <Ionicons
                                 name="create-outline"
                                 size={13}
-                                color={colors.textSecondary}
+                                color={colors.buttonNeutralText}
                               />
                               <Text
                                 style={[
                                   type.labelSmall,
-                                  { color: colors.textSecondary },
+                                  { color: colors.buttonNeutralText },
                                 ]}
                               >
                                 Edit
@@ -946,12 +946,17 @@ export default function PortfolioHubScreen() {
                                 style={[
                                   styles.simBtn,
                                   {
-                                    backgroundColor: colors.accentMuted,
-                                    borderColor: colors.borderHighlight,
+                                    backgroundColor: colors.buttonSecondaryBg,
+                                    borderWidth: 0,
                                   },
                                 ]}
                               >
-                                <Text style={[type.labelSmall, { color: colors.accent }]}>
+                                <Text
+                                  style={[
+                                    type.labelSmall,
+                                    { color: colors.buttonSecondaryText },
+                                  ]}
+                                >
                                   What-If
                                 </Text>
                               </Pressable>
@@ -1031,12 +1036,17 @@ export default function PortfolioHubScreen() {
                               style={[
                                 styles.pickChip,
                                 {
-                                  backgroundColor: colors.accentMuted,
-                                  borderColor: colors.borderHighlight,
+                                  backgroundColor: colors.buttonSecondaryBg,
+                                  borderWidth: 0,
                                 },
                               ]}
                             >
-                              <Text style={[type.labelSmall, { color: colors.accent }]}>
+                              <Text
+                                style={[
+                                  type.labelSmall,
+                                  { color: colors.buttonSecondaryText },
+                                ]}
+                              >
                                 {s.ticker}
                               </Text>
                             </Pressable>
@@ -1199,13 +1209,16 @@ export default function PortfolioHubScreen() {
                                     style={[
                                       styles.miniActionBtn,
                                       {
-                                        backgroundColor: colors.surface,
-                                        borderColor: colors.border,
+                                        backgroundColor: colors.buttonNeutralBg,
+                                        borderWidth: 0,
                                       },
                                     ]}
                                   >
                                     <Text
-                                      style={[type.labelSmall, { color: colors.accent }]}
+                                      style={[
+                                        type.labelSmall,
+                                        { color: colors.buttonNeutralText },
+                                      ]}
                                     >
                                       Inspect Stock
                                     </Text>
@@ -1215,15 +1228,20 @@ export default function PortfolioHubScreen() {
                                     style={[
                                       styles.miniActionBtn,
                                       {
-                                        backgroundColor: colors.accentMuted,
-                                        borderColor: colors.borderHighlight,
+                                        backgroundColor: colors.buttonSecondaryBg,
+                                        borderWidth: 0,
                                       },
                                     ]}
                                   >
                                     <Text
-                                      style={[type.labelSmall, { color: colors.accent }]}
+                                      style={[
+                                        type.labelSmall,
+                                        { color: colors.buttonSecondaryText },
+                                      ]}
                                     >
-                                      Trade on {BROKER_LABELS[preferredBroker]}
+                                      {preferredBroker
+                                        ? `Trade on ${BROKER_LABELS[preferredBroker]}`
+                                        : 'Buy / Sell'}
                                     </Text>
                                   </Pressable>
                                 </View>
@@ -1258,13 +1276,22 @@ export default function PortfolioHubScreen() {
                       style={[
                         styles.miniActionBtn,
                         {
-                          backgroundColor: colors.accentMuted,
-                          borderColor: colors.borderHighlight,
+                          backgroundColor: colors.buttonSecondaryBg,
+                          borderWidth: 0,
                         },
                       ]}
                     >
-                      <Ionicons name="refresh" size={12} color={colors.accent} />
-                      <Text style={[type.labelSmall, { color: colors.accent }]}>
+                      <Ionicons
+                        name="refresh"
+                        size={12}
+                        color={colors.buttonSecondaryText}
+                      />
+                      <Text
+                        style={[
+                          type.labelSmall,
+                          { color: colors.buttonSecondaryText },
+                        ]}
+                      >
                         {alertsLoading ? 'Scanning...' : 'Scan Partners'}
                       </Text>
                     </Pressable>
@@ -1438,17 +1465,22 @@ export default function PortfolioHubScreen() {
                               style={[
                                 styles.miniActionBtn,
                                 {
-                                  backgroundColor: colors.accentMuted,
-                                  borderColor: colors.borderHighlight,
+                                  backgroundColor: colors.buttonSecondaryBg,
+                                  borderWidth: 0,
                                 },
                               ]}
                             >
                               <Ionicons
                                 name="flash-outline"
                                 size={12}
-                                color={colors.accent}
+                                color={colors.buttonSecondaryText}
                               />
-                              <Text style={[type.labelSmall, { color: colors.accent }]}>
+                              <Text
+                                style={[
+                                  type.labelSmall,
+                                  { color: colors.buttonSecondaryText },
+                                ]}
+                              >
                                 Simulate What-If
                               </Text>
                             </Pressable>
@@ -1459,17 +1491,22 @@ export default function PortfolioHubScreen() {
                                 style={[
                                   styles.miniActionBtn,
                                   {
-                                    backgroundColor: colors.surfaceElevated,
-                                    borderColor: colors.border,
+                                    backgroundColor: colors.buttonNeutralBg,
+                                    borderWidth: 0,
                                   },
                                 ]}
                               >
                                 <Ionicons
                                   name="open-outline"
                                   size={12}
-                                  color={colors.accent}
+                                  color={colors.buttonNeutralText}
                                 />
-                                <Text style={[type.labelSmall, { color: colors.accent }]}>
+                                <Text
+                                  style={[
+                                    type.labelSmall,
+                                    { color: colors.buttonNeutralText },
+                                  ]}
+                                >
                                   Read Source
                                 </Text>
                               </Pressable>
@@ -1485,15 +1522,15 @@ export default function PortfolioHubScreen() {
                               style={[
                                 styles.miniActionBtn,
                                 {
-                                  backgroundColor: colors.surfaceElevated,
-                                  borderColor: colors.border,
+                                  backgroundColor: colors.buttonNeutralBg,
+                                  borderWidth: 0,
                                 },
                               ]}
                             >
                               <Text
                                 style={[
                                   type.labelSmall,
-                                  { color: colors.textPrimary },
+                                  { color: colors.buttonNeutralText },
                                 ]}
                               >
                                 Trade
@@ -1646,15 +1683,15 @@ export default function PortfolioHubScreen() {
                                 style={[
                                   styles.quickPill,
                                   {
-                                    backgroundColor: colors.accentMuted,
-                                    borderColor: colors.borderHighlight,
+                                    backgroundColor: colors.buttonSecondaryBg,
+                                    borderWidth: 0,
                                   },
                                 ]}
                               >
                                 <Ionicons
                                   name="briefcase-outline"
                                   size={14}
-                                  color={colors.accent}
+                                  color={colors.buttonSecondaryText}
                                 />
                               </Pressable>
                             )}
@@ -1666,15 +1703,15 @@ export default function PortfolioHubScreen() {
                               style={[
                                 styles.quickPill,
                                 {
-                                  backgroundColor: colors.surfaceElevated,
-                                  borderColor: colors.border,
+                                  backgroundColor: colors.buttonNeutralBg,
+                                  borderWidth: 0,
                                 },
                               ]}
                             >
                               <Ionicons
                                 name="git-network-outline"
                                 size={15}
-                                color={colors.accent}
+                                color={colors.buttonNeutralText}
                               />
                             </Pressable>
 
@@ -1683,15 +1720,15 @@ export default function PortfolioHubScreen() {
                               style={[
                                 styles.quickPill,
                                 {
-                                  backgroundColor: colors.surfaceElevated,
-                                  borderColor: colors.border,
+                                  backgroundColor: colors.buttonNeutralBg,
+                                  borderWidth: 0,
                                 },
                               ]}
                             >
                               <Ionicons
                                 name="swap-horizontal"
                                 size={14}
-                                color={colors.accent}
+                                color={colors.buttonNeutralText}
                               />
                             </Pressable>
 

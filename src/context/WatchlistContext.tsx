@@ -7,11 +7,39 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { Platform } from 'react-native';
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { firebaseDb } from '../config/firebase';
 import { useAuth } from './AuthContext';
 
-const DEFAULT_TICKERS = ['RELIANCE', 'TATAMOTORS', 'HDFCBANK', 'HAL'];
+const WATCHLIST_STORAGE_KEY = 'ml_watchlist_v1';
+
+function readLocalWatchlist(): string[] {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    return [];
+  }
+  try {
+    const raw = window.localStorage.getItem(WATCHLIST_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((t): t is string => typeof t === 'string')
+      .map((t) => t.trim().toUpperCase())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalWatchlist(tickers: string[]) {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(tickers));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 interface WatchlistContextValue {
   tickers: string[];
@@ -21,7 +49,7 @@ interface WatchlistContextValue {
 }
 
 const WatchlistContext = createContext<WatchlistContextValue>({
-  tickers: DEFAULT_TICKERS,
+  tickers: [],
   toggle: () => {},
   remove: () => {},
   isWatchlisted: () => false,
@@ -29,7 +57,9 @@ const WatchlistContext = createContext<WatchlistContextValue>({
 
 export function WatchlistProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const [localTickers, setLocalTickers] = useState<string[]>(DEFAULT_TICKERS);
+  const [localTickers, setLocalTickers] = useState<string[]>(() =>
+    readLocalWatchlist(),
+  );
   const [syncedTickers, setSyncedTickers] = useState<string[] | null>(null);
 
   useEffect(() => {
@@ -61,6 +91,9 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
 
   const persistTickers = useCallback(
     (next: string[]) => {
+      setLocalTickers(next);
+      writeLocalWatchlist(next);
+
       if (user && firebaseDb) {
         setSyncedTickers(next);
         setDoc(
@@ -71,8 +104,6 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
           },
           { merge: true }
         ).catch(() => {});
-      } else {
-        setLocalTickers(next);
       }
     },
     [user]

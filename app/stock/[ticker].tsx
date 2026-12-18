@@ -270,17 +270,19 @@ export default function StockDetailScreen() {
                 style={[
                   styles.candleBtn,
                   {
-                    backgroundColor: colors.surfaceElevated,
-                    borderColor: colors.border,
+                    backgroundColor: colors.buttonNeutralBg,
+                    borderWidth: 0,
                   },
                 ]}
               >
                 <Ionicons
                   name="stats-chart"
                   size={13}
-                  color={colors.accent}
+                  color={colors.buttonNeutralText}
                 />
-                <Text style={[type.labelSmall, { color: colors.accent }]}>
+                <Text
+                  style={[type.labelSmall, { color: colors.buttonNeutralText }]}
+                >
                   Full Candlestick
                 </Text>
               </Pressable>
@@ -519,22 +521,30 @@ export default function StockDetailScreen() {
                         style={[
                           styles.candleBtn,
                           {
-                            backgroundColor: colors.surface,
-                            borderColor: colors.borderHighlight,
+                            backgroundColor: colors.buttonSecondaryBg,
+                            borderWidth: 0,
                             opacity: geminiLoading ? 0.7 : 1,
                           },
                         ]}
                       >
                         {geminiLoading ? (
-                          <ActivityIndicator size="small" color={colors.accent} />
+                          <ActivityIndicator
+                            size="small"
+                            color={colors.buttonSecondaryText}
+                          />
                         ) : (
                           <Ionicons
                             name="sparkles"
                             size={13}
-                            color={colors.accent}
+                            color={colors.buttonSecondaryText}
                           />
                         )}
-                        <Text style={[type.labelSmall, { color: colors.accent }]}>
+                        <Text
+                          style={[
+                            type.labelSmall,
+                            { color: colors.buttonSecondaryText },
+                          ]}
+                        >
                           {geminiLoading
                             ? 'Analyzing with Missing Link AI...'
                             : currentGemini?.ok
@@ -657,17 +667,29 @@ export default function StockDetailScreen() {
                     style={[
                       styles.candleBtn,
                       {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.borderHighlight,
+                        backgroundColor: colors.buttonSecondaryBg,
+                        borderWidth: 0,
                       },
                     ]}
                   >
                     {splcRefreshing ? (
-                      <ActivityIndicator size="small" color={colors.accent} />
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.buttonSecondaryText}
+                      />
                     ) : (
-                      <Ionicons name="refresh" size={13} color={colors.accent} />
+                      <Ionicons
+                        name="refresh"
+                        size={13}
+                        color={colors.buttonSecondaryText}
+                      />
                     )}
-                    <Text style={[type.labelSmall, { color: colors.accent }]}>
+                    <Text
+                      style={[
+                        type.labelSmall,
+                        { color: colors.buttonSecondaryText },
+                      ]}
+                    >
                       {splcRefreshing ? 'Fetching...' : 'Live Web SPLC'}
                     </Text>
                   </Pressable>
@@ -749,13 +771,22 @@ export default function StockDetailScreen() {
                               styles.candleBtn,
                               {
                                 marginTop: 12,
-                                backgroundColor: colors.surface,
-                                borderColor: colors.borderHighlight,
+                                backgroundColor: colors.buttonSecondaryBg,
+                                borderWidth: 0,
                               },
                             ]}
                           >
-                            <Ionicons name="refresh" size={13} color={colors.accent} />
-                            <Text style={[type.labelSmall, { color: colors.accent }]}>
+                            <Ionicons
+                              name="refresh"
+                              size={13}
+                              color={colors.buttonSecondaryText}
+                            />
+                            <Text
+                              style={[
+                                type.labelSmall,
+                                { color: colors.buttonSecondaryText },
+                              ]}
+                            >
                               Retry Live Fetch
                             </Text>
                           </Pressable>
@@ -917,11 +948,17 @@ export default function StockDetailScreen() {
                           }
                           style={[
                             styles.peerOutlineBtn,
-                            { borderColor: colors.borderHighlight },
+                            {
+                              backgroundColor: colors.buttonNeutralBg,
+                              borderWidth: 0,
+                            },
                           ]}
                         >
                           <Text
-                            style={[type.labelSmall, { color: colors.accent }]}
+                            style={[
+                              type.labelSmall,
+                              { color: colors.buttonNeutralText },
+                            ]}
                           >
                             Full Stock
                           </Text>
@@ -932,11 +969,17 @@ export default function StockDetailScreen() {
                           }
                           style={[
                             styles.peerOutlineBtn,
-                            { borderColor: colors.borderHighlight },
+                            {
+                              backgroundColor: colors.buttonNeutralBg,
+                              borderWidth: 0,
+                            },
                           ]}
                         >
                           <Text
-                            style={[type.labelSmall, { color: colors.accent }]}
+                            style={[
+                              type.labelSmall,
+                              { color: colors.buttonNeutralText },
+                            ]}
                           >
                             Candlestick
                           </Text>
@@ -1006,17 +1049,19 @@ export default function StockDetailScreen() {
               style={[
                 styles.bottomSecondary,
                 {
-                  borderColor: colors.borderHighlight,
-                  backgroundColor: colors.accentMuted,
+                  borderWidth: 0,
+                  backgroundColor: colors.buttonSecondaryBg,
                 },
               ]}
             >
               <Ionicons
                 name="git-network-outline"
                 size={18}
-                color={colors.accent}
+                color={colors.buttonSecondaryText}
               />
-              <Text style={[type.labelLarge, { color: colors.accent }]}>
+              <Text
+                style={[type.labelLarge, { color: colors.buttonSecondaryText }]}
+              >
                 Supply Links
               </Text>
             </Pressable>
@@ -1041,7 +1086,9 @@ export default function StockDetailScreen() {
                   { color: isDark ? '#041918' : '#FFFFFF' },
                 ]}
               >
-                Trade · {BROKER_LABELS[preferredBroker]}
+                {preferredBroker
+                  ? `Trade · ${BROKER_LABELS[preferredBroker]}`
+                  : 'Buy / Sell'}
               </Text>
             </Pressable>
           </View>

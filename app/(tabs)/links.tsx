@@ -550,15 +550,15 @@ export default function LinksScreen() {
                       style={[
                         styles.spotlightOutlineBtn,
                         {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.borderHighlight,
+                          backgroundColor: colors.buttonNeutralBg,
+                          borderWidth: 0,
                         },
                       ]}
                     >
                       <Text
                         style={[
                           styles.spotlightBtnText,
-                          { color: colors.accent },
+                          { color: colors.buttonNeutralText },
                         ]}
                       >
                         Find Link
@@ -692,15 +692,18 @@ export default function LinksScreen() {
                   style={[
                     styles.companyPill,
                     {
-                      backgroundColor: colors.accentMuted,
-                      borderColor: colors.borderHighlight,
+                      backgroundColor: colors.buttonSecondaryBg,
+                      borderWidth: 0,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       type.labelMedium,
-                      { color: colors.accent, fontFamily: FontFamily.bold },
+                      {
+                        color: colors.buttonSecondaryText,
+                        fontFamily: FontFamily.bold,
+                      },
                     ]}
                   >
                     Fetch{' '}
@@ -868,17 +871,29 @@ export default function LinksScreen() {
                     styles.summaryPill,
                     styles.refreshPillBtn,
                     {
-                      backgroundColor: colors.accentMuted,
-                      borderColor: colors.borderHighlight,
+                      backgroundColor: colors.buttonSecondaryBg,
+                      borderWidth: 0,
                     },
                   ]}
                 >
                   {splcRefreshing ? (
-                    <ActivityIndicator size="small" color={colors.accent} />
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.buttonSecondaryText}
+                    />
                   ) : (
-                    <Ionicons name="refresh" size={12} color={colors.accent} />
+                    <Ionicons
+                      name="refresh"
+                      size={12}
+                      color={colors.buttonSecondaryText}
+                    />
                   )}
-                  <Text style={[type.labelSmall, { color: colors.accent }]}>
+                  <Text
+                    style={[
+                      type.labelSmall,
+                      { color: colors.buttonSecondaryText },
+                    ]}
+                  >
                     {splcRefreshing
                       ? 'Fetching...'
                       : currentSplcMeta?.source === 'live_web'
@@ -917,9 +932,11 @@ export default function LinksScreen() {
                         styles.roleChip,
                         {
                           backgroundColor: active
-                            ? colors.accentMuted
+                            ? colors.buttonSecondaryBg
                             : colors.surface,
-                          borderColor: active ? dotColor : colors.border,
+                          borderColor: active
+                            ? colors.buttonSecondaryBg
+                            : colors.border,
                         },
                       ]}
                     >
@@ -933,7 +950,7 @@ export default function LinksScreen() {
                           type.labelMedium,
                           {
                             color: active
-                              ? colors.textPrimary
+                              ? colors.buttonSecondaryText
                               : colors.textSecondary,
                             fontFamily: active
                               ? FontFamily.bold
@@ -993,13 +1010,22 @@ export default function LinksScreen() {
                           styles.refreshPillBtn,
                           {
                             marginTop: 12,
-                            backgroundColor: colors.accentMuted,
-                            borderColor: colors.borderHighlight,
+                            backgroundColor: colors.buttonSecondaryBg,
+                            borderWidth: 0,
                           },
                         ]}
                       >
-                        <Ionicons name="refresh" size={12} color={colors.accent} />
-                        <Text style={[type.labelSmall, { color: colors.accent }]}>
+                        <Ionicons
+                          name="refresh"
+                          size={12}
+                          color={colors.buttonSecondaryText}
+                        />
+                        <Text
+                          style={[
+                            type.labelSmall,
+                            { color: colors.buttonSecondaryText },
+                          ]}
+                        >
                           Retry Live Fetch
                         </Text>
                       </Pressable>
@@ -1166,19 +1192,22 @@ export default function LinksScreen() {
                         onPress={() => focusStock(selectedNode.ticker, true)}
                         style={[
                           styles.secondaryBtn,
-                          { borderColor: colors.borderHighlight },
+                          {
+                            backgroundColor: colors.buttonSecondaryBg,
+                            borderWidth: 0,
+                          },
                         ]}
                       >
                         <Ionicons
                           name="locate-outline"
                           size={16}
-                          color={colors.accent}
+                          color={colors.buttonSecondaryText}
                         />
                         <Text
                           style={[
                             type.labelMedium,
                             {
-                              color: colors.accent,
+                              color: colors.buttonSecondaryText,
                               fontFamily: FontFamily.bold,
                             },
                           ]}
@@ -1497,15 +1526,15 @@ export default function LinksScreen() {
                               style={[
                                 styles.smallChip,
                                 {
-                                  backgroundColor: colors.surfaceElevated,
-                                  borderColor: colors.borderHighlight,
+                                  backgroundColor: colors.buttonNeutralBg,
+                                  borderWidth: 0,
                                 },
                               ]}
                             >
                               <Text
                                 style={[
                                   type.labelSmall,
-                                  { color: colors.accent },
+                                  { color: colors.buttonNeutralText },
                                 ]}
                               >
                                 Focus {step.toTicker}
@@ -1518,15 +1547,15 @@ export default function LinksScreen() {
                               style={[
                                 styles.smallChip,
                                 {
-                                  backgroundColor: colors.accentMuted,
-                                  borderColor: colors.accent,
+                                  backgroundColor: colors.buttonSecondaryBg,
+                                  borderWidth: 0,
                                 },
                               ]}
                             >
                               <Text
                                 style={[
                                   type.labelSmall,
-                                  { color: colors.accent },
+                                  { color: colors.buttonSecondaryText },
                                 ]}
                               >
                                 Open Stock →
@@ -2026,22 +2055,30 @@ export default function LinksScreen() {
                         style={[
                           styles.panelAiBtn,
                           {
-                            backgroundColor: colors.surface,
-                            borderColor: colors.borderHighlight,
+                            backgroundColor: colors.buttonSecondaryBg,
+                            borderWidth: 0,
                             opacity: panelAiLoading ? 0.7 : 1,
                           },
                         ]}
                       >
                         {panelAiLoading ? (
-                          <ActivityIndicator size="small" color={colors.accent} />
+                          <ActivityIndicator
+                            size="small"
+                            color={colors.buttonSecondaryText}
+                          />
                         ) : (
                           <Ionicons
                             name="sparkles"
                             size={13}
-                            color={colors.accent}
+                            color={colors.buttonSecondaryText}
                           />
                         )}
-                        <Text style={[type.labelSmall, { color: colors.accent }]}>
+                        <Text
+                          style={[
+                            type.labelSmall,
+                            { color: colors.buttonSecondaryText },
+                          ]}
+                        >
                           {panelAiLoading
                             ? 'Analyzing...'
                             : currentPanelAi?.ok
@@ -2077,15 +2114,23 @@ export default function LinksScreen() {
                         onPress={() => focusStock(inspectedStock.ticker, true)}
                         style={[
                           styles.secondaryBtn,
-                          { borderColor: colors.borderHighlight },
+                          {
+                            backgroundColor: colors.buttonSecondaryBg,
+                            borderWidth: 0,
+                          },
                         ]}
                       >
                         <Ionicons
                           name="locate-outline"
                           size={15}
-                          color={colors.accent}
+                          color={colors.buttonSecondaryText}
                         />
-                        <Text style={[type.labelSmall, { color: colors.accent }]}>
+                        <Text
+                          style={[
+                            type.labelSmall,
+                            { color: colors.buttonSecondaryText },
+                          ]}
+                        >
                           Focus Graph
                         </Text>
                       </Pressable>
@@ -2096,10 +2141,18 @@ export default function LinksScreen() {
                       }
                       style={[
                         styles.secondaryBtn,
-                        { borderColor: colors.borderHighlight },
+                        {
+                          backgroundColor: colors.buttonNeutralBg,
+                          borderWidth: 0,
+                        },
                       ]}
                     >
-                      <Text style={[type.labelSmall, { color: colors.accent }]}>
+                      <Text
+                        style={[
+                          type.labelSmall,
+                          { color: colors.buttonNeutralText },
+                        ]}
+                      >
                         Full Stock
                       </Text>
                     </Pressable>
@@ -2111,7 +2164,9 @@ export default function LinksScreen() {
                       ]}
                     >
                       <Text style={[type.labelSmall, { color: activeBtnText }]}>
-                        Trade · {BROKER_LABELS[preferredBroker]}
+                        {preferredBroker
+                          ? `Trade · ${BROKER_LABELS[preferredBroker]}`
+                          : 'Buy / Sell'}
                       </Text>
                     </Pressable>
                   </View>

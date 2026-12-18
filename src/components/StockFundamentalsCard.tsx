@@ -247,15 +247,19 @@ export function StockFundamentalsCard({
           style={[
             styles.ctaRow,
             {
-              backgroundColor: colors.accentMuted,
-              borderColor: colors.borderHighlight,
+              backgroundColor: colors.buttonSecondaryBg,
+              borderWidth: 0,
             },
           ]}
         >
-          <Text style={[styles.ctaText, { color: colors.accent }]}>
+          <Text style={[styles.ctaText, { color: colors.buttonSecondaryText }]}>
             Open Full Financial Statements
           </Text>
-          <Ionicons name="chevron-forward" size={15} color={colors.accent} />
+          <Ionicons
+            name="chevron-forward"
+            size={15}
+            color={colors.buttonSecondaryText}
+          />
         </Pressable>
       )}
     </View>

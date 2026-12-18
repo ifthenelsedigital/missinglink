@@ -26,8 +26,6 @@ import {
   isFirebaseConfigured,
 } from '../config/firebase';
 
-const DEFAULT_WATCHLIST = ['RELIANCE', 'TATAMOTORS', 'HDFCBANK', 'HAL'];
-
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
@@ -166,7 +164,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             {
               name: cleanName,
               email: cleanEmail,
-              watchlist: DEFAULT_WATCHLIST,
+              watchlist: [],
+              portfolio: [],
+              preferredBroker: null,
+              dismissedAlertIds: [],
               broker: null,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
@@ -224,7 +225,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               {
                 name: cred.user.displayName ?? '',
                 email: cred.user.email ?? '',
-                watchlist: DEFAULT_WATCHLIST,
+                watchlist: [],
+                portfolio: [],
+                preferredBroker: null,
+                dismissedAlertIds: [],
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
               },

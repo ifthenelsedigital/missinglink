@@ -30,19 +30,14 @@ export interface AlertPreferences {
 
 interface PersistedPortfolioState {
   holdings: PortfolioHolding[];
-  preferredBroker: BrokerId;
+  preferredBroker: BrokerId | null;
   alertPreferences: AlertPreferences;
   dismissedAlertIds: string[];
 }
 
-const STORAGE_KEY = 'ml_portfolio_v1';
+const STORAGE_KEY = 'ml_portfolio_v2';
 
-const DEFAULT_HOLDINGS: PortfolioHolding[] = [
-  { ticker: 'TATAMOTORS', quantity: 25 },
-  { ticker: 'RELIANCE', quantity: 10 },
-  { ticker: 'HDFCBANK', quantity: 15 },
-  { ticker: 'HAL', quantity: 5 },
-];
+const DEFAULT_HOLDINGS: PortfolioHolding[] = [];
 
 const DEFAULT_ALERT_PREFS: AlertPreferences = {
   suppliers: true,
@@ -59,11 +54,11 @@ const VALID_BROKERS = new Set<BrokerId>([
   'dhan',
 ]);
 
-function normalizeBroker(raw: unknown): BrokerId {
+function normalizeBroker(raw: unknown): BrokerId | null {
   if (typeof raw === 'string' && VALID_BROKERS.has(raw as BrokerId)) {
     return raw as BrokerId;
   }
-  return 'angelone';
+  return null;
 }
 
 function normalizeHoldings(raw: unknown): PortfolioHolding[] {
@@ -106,7 +101,7 @@ function normalizePrefs(raw: unknown): AlertPreferences {
 function readLocalState(): PersistedPortfolioState {
   const fallback: PersistedPortfolioState = {
     holdings: DEFAULT_HOLDINGS,
-    preferredBroker: 'angelone',
+    preferredBroker: null,
     alertPreferences: DEFAULT_ALERT_PREFS,
     dismissedAlertIds: [],
   };
@@ -146,13 +141,13 @@ function writeLocalState(state: PersistedPortfolioState) {
 
 interface PortfolioContextValue {
   holdings: PortfolioHolding[];
-  preferredBroker: BrokerId;
+  preferredBroker: BrokerId | null;
   alertPreferences: AlertPreferences;
   dismissedAlertIds: string[];
   upsertHolding: (ticker: string, quantity: number, avgPrice?: number) => void;
   removeHolding: (ticker: string) => void;
   importFromWatchlist: (watchlistTickers: string[]) => number;
-  setPreferredBroker: (broker: BrokerId) => void;
+  setPreferredBroker: (broker: BrokerId | null) => void;
   updateAlertPreferences: (patch: Partial<AlertPreferences>) => void;
   dismissAlert: (alertId: string) => void;
   clearDismissedAlerts: () => void;
@@ -160,7 +155,7 @@ interface PortfolioContextValue {
 
 const PortfolioContext = createContext<PortfolioContextValue>({
   holdings: DEFAULT_HOLDINGS,
-  preferredBroker: 'angelone',
+  preferredBroker: null,
   alertPreferences: DEFAULT_ALERT_PREFS,
   dismissedAlertIds: [],
   upsertHolding: () => {},
@@ -200,9 +195,10 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
         holdings: Array.isArray(d.portfolio)
           ? normalizeHoldings(d.portfolio)
           : prev?.holdings ?? fallback.holdings,
-        preferredBroker: d.preferredBroker
-          ? normalizeBroker(d.preferredBroker)
-          : prev?.preferredBroker ?? fallback.preferredBroker,
+        preferredBroker:
+          'preferredBroker' in d
+            ? normalizeBroker(d.preferredBroker)
+            : prev?.preferredBroker ?? fallback.preferredBroker,
         alertPreferences: d.alertPreferences
           ? normalizePrefs(d.alertPreferences)
           : prev?.alertPreferences ?? fallback.alertPreferences,
@@ -316,7 +312,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setPreferredBroker = useCallback(
-    (broker: BrokerId) => {
+    (broker: BrokerId | null) => {
       persistState({ ...activeState, preferredBroker: broker });
     },
     [activeState, persistState],

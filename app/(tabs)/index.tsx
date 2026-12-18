@@ -248,12 +248,14 @@ export default function HomeScreen() {
                 style={[
                   styles.loadMoreBtn,
                   {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.borderHighlight,
+                    backgroundColor: colors.buttonSecondaryBg,
+                    borderWidth: 0,
                   },
                 ]}
               >
-                <Text style={[type.labelLarge, { color: colors.accent }]}>
+                <Text
+                  style={[type.labelLarge, { color: colors.buttonSecondaryText }]}
+                >
                   Show More ({remainingCount} remaining)
                 </Text>
               </Pressable>

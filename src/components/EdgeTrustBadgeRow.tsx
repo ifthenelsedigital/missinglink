@@ -144,15 +144,19 @@ export function EdgeTrustBadgeRow({
           style={[
             styles.pill,
             {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.borderHighlight,
+              backgroundColor: colors.buttonNeutralBg,
+              borderWidth: 0,
               maxWidth: 190,
             },
           ]}
         >
-          <Ionicons name="link-outline" size={11} color={colors.accent} />
+          <Ionicons
+            name="link-outline"
+            size={11}
+            color={colors.buttonNeutralText}
+          />
           <Text
-            style={[styles.pillText, { color: colors.accent }]}
+            style={[styles.pillText, { color: colors.buttonNeutralText }]}
             numberOfLines={1}
           >
             {sourceTitle}
@@ -183,21 +187,27 @@ export function EdgeTrustBadgeRow({
             styles.pill,
             {
               backgroundColor: pickerOpen
-                ? colors.accentMuted
-                : colors.surfaceElevated,
-              borderColor: pickerOpen ? colors.accent : colors.border,
+                ? colors.buttonSecondaryBg
+                : colors.buttonNeutralBg,
+              borderWidth: 0,
             },
           ]}
         >
           <Ionicons
             name="flag-outline"
             size={11}
-            color={pickerOpen ? colors.accent : colors.textSecondary}
+            color={
+              pickerOpen ? colors.buttonSecondaryText : colors.buttonNeutralText
+            }
           />
           <Text
             style={[
               styles.pillText,
-              { color: pickerOpen ? colors.accent : colors.textSecondary },
+              {
+                color: pickerOpen
+                  ? colors.buttonSecondaryText
+                  : colors.buttonNeutralText,
+              },
             ]}
           >
             {localFlaggedReason ? 'Flagged' : 'Flag link'}
@@ -238,12 +248,17 @@ export function EdgeTrustBadgeRow({
                 style={[
                   styles.reasonChip,
                   {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.borderHighlight,
+                    backgroundColor: colors.buttonNeutralBg,
+                    borderWidth: 0,
                   },
                 ]}
               >
-                <Text style={[styles.reasonChipText, { color: colors.textPrimary }]}>
+                <Text
+                  style={[
+                    styles.reasonChipText,
+                    { color: colors.buttonNeutralText },
+                  ]}
+                >
                   {reason}
                 </Text>
               </Pressable>

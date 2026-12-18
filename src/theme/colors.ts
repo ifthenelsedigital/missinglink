@@ -31,6 +31,11 @@ export interface MLPalette {
   chartSma20: string;
   chartSma50: string;
   chartEma20: string;
+
+  buttonSecondaryBg: string;
+  buttonSecondaryText: string;
+  buttonNeutralBg: string;
+  buttonNeutralText: string;
 }
 
 /** Midnight Luxury Teal (Dark Mode) */
@@ -65,6 +70,11 @@ export const darkPalette: MLPalette = {
   chartSma20: '#2DD4BF',
   chartSma50: '#F59E0B',
   chartEma20: '#38BDF8',
+
+  buttonSecondaryBg: '#1D3A3E',
+  buttonSecondaryText: '#ECFDFB',
+  buttonNeutralBg: '#192B2E',
+  buttonNeutralText: '#E6F2F2',
 };
 
 /** Crisp Alabaster & Deep Luxury Teal (Light Mode) */
@@ -99,4 +109,9 @@ export const lightPalette: MLPalette = {
   chartSma20: '#0E948D',
   chartSma50: '#D97706',
   chartEma20: '#0284C7',
+
+  buttonSecondaryBg: '#142E32',
+  buttonSecondaryText: '#FFFFFF',
+  buttonNeutralBg: '#DFEBEB',
+  buttonNeutralText: '#0D1B1E',
 };

@@ -92,6 +92,7 @@ export function BrokerTradeSheet({
   const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
 
   const orderedBrokers = useMemo(() => {
+    if (!preferredBroker) return BROKERS;
     const pinned = BROKERS.find((b) => b.id === preferredBroker);
     const others = BROKERS.filter((b) => b.id !== preferredBroker);
     return pinned ? [pinned, ...others] : BROKERS;
@@ -243,22 +244,34 @@ export function BrokerTradeSheet({
                   </TouchableOpacity>
 
                   <Pressable
-                    onPress={() => setPreferredBroker(broker.id)}
-                    accessibilityLabel={`Pin ${broker.name} as default broker`}
+                    onPress={() =>
+                      setPreferredBroker(isDefault ? null : broker.id)
+                    }
+                    accessibilityLabel={
+                      isDefault
+                        ? `Unpin ${broker.name} as default broker`
+                        : `Pin ${broker.name} as default broker`
+                    }
                     style={[
                       styles.pinBtn,
                       {
-                        borderColor: isDefault ? colors.accent : colors.border,
+                        borderWidth: 0,
                         backgroundColor: isDefault
-                          ? colors.accentMuted
-                          : colors.surface,
+                          ? colors.accent
+                          : colors.buttonNeutralBg,
                       },
                     ]}
                   >
                     <Ionicons
                       name={isDefault ? 'star' : 'star-outline'}
                       size={14}
-                      color={isDefault ? colors.accent : colors.textMuted}
+                      color={
+                        isDefault
+                          ? isDark
+                            ? '#041918'
+                            : '#FFFFFF'
+                          : colors.buttonNeutralText
+                      }
                     />
                   </Pressable>
                 </View>
