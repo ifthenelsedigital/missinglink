@@ -256,6 +256,9 @@ export async function fetchSupplyChainAlerts(params: {
     .slice(0, 10);
 
   const symbolsToFetch = prioritizedPartners.map(([, info]) => info.tvSymbol);
+  const symbolToTicker = new Map<string, string>(
+    prioritizedPartners.map(([tk, info]) => [info.tvSymbol.toUpperCase(), tk]),
+  );
   const rawNews =
     Platform.OS === 'web'
       ? await fetchPartnerNewsWeb(symbolsToFetch)
@@ -263,7 +266,9 @@ export async function fetchSupplyChainAlerts(params: {
 
   const seenHeadline = new Set<string>();
   for (const item of rawNews) {
-    const tk = item.ticker.trim().toUpperCase();
+    const rawSym = (item.symbol || '').trim().toUpperCase();
+    const tk =
+      symbolToTicker.get(rawSym) ?? item.ticker.trim().toUpperCase();
     const info = triggerMap.get(tk);
     if (!info || !item.title) continue;
     const normHeadline = item.title.toLowerCase();

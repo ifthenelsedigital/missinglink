@@ -57,6 +57,26 @@ function formatRelativeTime(ms: number): string {
   return `${Math.round(hrs / 24)}d ago`;
 }
 
+function mergeQuotesIfChanged(
+  prev: Record<string, StockFundamentals>,
+  batch: Record<string, StockFundamentals>,
+): Record<string, StockFundamentals> {
+  let changed = false;
+  for (const [k, v] of Object.entries(batch)) {
+    const existing = prev[k];
+    if (
+      !existing ||
+      existing.close !== v.close ||
+      existing.changePercent !== v.changePercent ||
+      existing.fetchedAtMs !== v.fetchedAtMs
+    ) {
+      changed = true;
+      break;
+    }
+  }
+  return changed ? { ...prev, ...batch } : prev;
+}
+
 export default function PortfolioHubScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
@@ -91,11 +111,15 @@ export default function PortfolioHubScreen() {
       ? params.tab
       : null;
 
-  const [tabOverride, setTabOverride] = useState<HubTab | null>(null);
-  const activeTab: HubTab = tabOverride ?? paramTab ?? 'portfolio';
+  const [tabState, setTabState] = useState<{
+    forParam: HubTab | null;
+    tab: HubTab;
+  }>({ forParam: paramTab, tab: paramTab ?? 'portfolio' });
+  const activeTab: HubTab =
+    tabState.forParam === paramTab ? tabState.tab : (paramTab ?? 'portfolio');
 
   const selectTab = (next: HubTab) => {
-    setTabOverride(next);
+    setTabState({ forParam: paramTab, tab: next });
     router.setParams({ tab: next });
   };
 
@@ -103,7 +127,19 @@ export default function PortfolioHubScreen() {
   const [quotesByTicker, setQuotesByTicker] = useState<
     Record<string, StockFundamentals>
   >({});
+  const [quotesVersion, setQuotesVersion] = useState(0);
   const [quotesLoading, setQuotesLoading] = useState(false);
+
+  const quotesByTickerRef = useRef(quotesByTicker);
+  const directoryStocksRef = useRef(directoryStocks);
+
+  useEffect(() => {
+    quotesByTickerRef.current = quotesByTicker;
+  }, [quotesByTicker]);
+
+  useEffect(() => {
+    directoryStocksRef.current = directoryStocks;
+  }, [directoryStocks]);
 
   // Supply-chain alerts state
   const [alerts, setAlerts] = useState<SupplyChainAlert[]>([]);
@@ -183,14 +219,37 @@ export default function PortfolioHubScreen() {
     return holdings[0]?.ticker ?? 'TATASTEEL';
   }, [selectedShockTicker, exposureReport.sharedDependencies, holdings]);
 
+  const quotesTickerKey = useMemo(() => {
+    const set = new Set<string>();
+    for (const h of holdings) {
+      const tk = h.ticker.trim().toUpperCase();
+      if (!tk) continue;
+      set.add(tk);
+      const s = getStock(tk);
+      for (const n of s.supplyChain.slice(0, 6)) {
+        set.add(n.ticker.trim().toUpperCase());
+      }
+    }
+    for (const w of watchlistTickers) {
+      const clean = w.trim().toUpperCase();
+      if (clean) set.add(clean);
+    }
+    return Array.from(set).sort().join(',');
+  }, [holdings, watchlistTickers, getStock]);
+
+  const holdingsKey = useMemo(
+    () =>
+      holdings
+        .map((h) => `${h.ticker}:${getStock(h.ticker).supplyChain.length}`)
+        .join(','),
+    [holdings, getStock],
+  );
+
   // 3) Batch-fetch live prices for holdings + watchlist + top supply-chain partners
   const refreshQuotes = useCallback(async () => {
-    const tickerSet = new Set<string>();
-    for (const h of holdings) tickerSet.add(h.ticker);
-    for (const w of watchlistTickers) tickerSet.add(w);
-    for (const dep of exposureReport.sharedDependencies.slice(0, 14)) {
-      tickerSet.add(dep.ticker);
-    }
+    const tickerSet = new Set<string>(
+      quotesTickerKey ? quotesTickerKey.split(',').filter(Boolean) : [],
+    );
     if (effectiveShockTicker) tickerSet.add(effectiveShockTicker);
 
     const items = Array.from(tickerSet).map((tk) => {
@@ -200,41 +259,43 @@ export default function PortfolioHubScreen() {
     if (items.length === 0) return;
 
     setQuotesLoading(true);
-    const batch = await fetchFundamentalsBatch(items);
-    setQuotesByTicker((prev) => ({ ...prev, ...batch }));
+    const batch = await fetchFundamentalsBatch(items, true);
+    let didChange = false;
+    setQuotesByTicker((prev) => {
+      const next = mergeQuotesIfChanged(prev, batch);
+      didChange = next !== prev;
+      return next;
+    });
+    if (didChange) setQuotesVersion((v) => v + 1);
     setQuotesLoading(false);
-  }, [
-    holdings,
-    watchlistTickers,
-    exposureReport.sharedDependencies,
-    effectiveShockTicker,
-    getStock,
-  ]);
+  }, [quotesTickerKey, effectiveShockTicker, getStock]);
 
   useEffect(() => {
+    if (!quotesTickerKey) return;
     let cancelled = false;
-    const tickerSet = new Set<string>();
-    for (const h of holdings) tickerSet.add(h.ticker);
-    for (const w of watchlistTickers) tickerSet.add(w);
-    for (const dep of exposureReport.sharedDependencies.slice(0, 12)) {
-      tickerSet.add(dep.ticker);
-    }
-
-    const items = Array.from(tickerSet).map((tk) => {
-      const s = getStock(tk);
-      return { ticker: s.ticker, tvSymbol: s.tvSymbol };
-    });
+    const items = quotesTickerKey
+      .split(',')
+      .filter(Boolean)
+      .map((tk) => {
+        const s = getStock(tk);
+        return { ticker: s.ticker, tvSymbol: s.tvSymbol };
+      });
     if (items.length === 0) return;
 
     fetchFundamentalsBatch(items).then((batch) => {
-      if (!cancelled) {
-        setQuotesByTicker((prev) => ({ ...prev, ...batch }));
-      }
+      if (cancelled) return;
+      let didChange = false;
+      setQuotesByTicker((prev) => {
+        const next = mergeQuotesIfChanged(prev, batch);
+        didChange = next !== prev;
+        return next;
+      });
+      if (didChange) setQuotesVersion((v) => v + 1);
     });
     return () => {
       cancelled = true;
     };
-  }, [holdings, watchlistTickers, exposureReport.sharedDependencies, getStock]);
+  }, [quotesTickerKey, getStock]);
 
   // 4) Load live supply-chain alerts (news + partner intraday moves)
   const loadAlerts = useCallback(async () => {
@@ -245,21 +306,21 @@ export default function PortfolioHubScreen() {
     setAlertsLoading(true);
     const res = await fetchSupplyChainAlerts({
       holdings,
-      directory: directoryStocks,
-      quotesByTicker,
+      directory: directoryStocksRef.current,
+      quotesByTicker: quotesByTickerRef.current,
       preferences: alertPreferences,
     });
     setAlerts(res);
     setAlertsLoading(false);
-  }, [holdings, directoryStocks, quotesByTicker, alertPreferences]);
+  }, [holdings, alertPreferences]);
 
   useEffect(() => {
+    if (!holdingsKey) return;
     let cancelled = false;
-    if (holdings.length === 0) return;
     fetchSupplyChainAlerts({
       holdings,
-      directory: directoryStocks,
-      quotesByTicker,
+      directory: directoryStocksRef.current,
+      quotesByTicker: quotesByTickerRef.current,
       preferences: alertPreferences,
     }).then((res) => {
       if (!cancelled) setAlerts(res);
@@ -267,7 +328,7 @@ export default function PortfolioHubScreen() {
     return () => {
       cancelled = true;
     };
-  }, [holdings, directoryStocks, quotesByTicker, alertPreferences]);
+  }, [holdingsKey, holdings, alertPreferences, quotesVersion]);
 
   const visibleAlerts = useMemo(
     () => alerts.filter((a) => !dismissedAlertIds.includes(a.id)),
@@ -700,9 +761,8 @@ export default function PortfolioHubScreen() {
                           ? colors.positive
                           : colors.negative;
                       return (
-                        <Pressable
+                        <View
                           key={item.stock.ticker}
-                          onPress={() => router.push(`/stock/${item.stock.ticker}`)}
                           style={[
                             styles.holdingCard,
                             {
@@ -711,7 +771,10 @@ export default function PortfolioHubScreen() {
                             },
                           ]}
                         >
-                          <View style={styles.holdingTopRow}>
+                          <Pressable
+                            onPress={() => router.push(`/stock/${item.stock.ticker}`)}
+                            style={styles.holdingTopRow}
+                          >
                             <StockLogo
                               ticker={item.stock.ticker}
                               name={item.stock.name}
@@ -739,7 +802,7 @@ export default function PortfolioHubScreen() {
                                   : ''}
                               </Text>
                             </View>
-                          </View>
+                          </Pressable>
 
                           <View style={styles.holdingBtnRow}>
                             <Pressable
@@ -817,7 +880,7 @@ export default function PortfolioHubScreen() {
                               />
                             </Pressable>
                           </View>
-                        </Pressable>
+                        </View>
                       );
                     })}
                   </View>
@@ -1538,9 +1601,8 @@ export default function PortfolioHubScreen() {
                             : colors.negative;
 
                         return (
-                          <Pressable
+                          <View
                             key={stock.ticker}
-                            onPress={() => router.push(`/stock/${stock.ticker}`)}
                             style={[
                               styles.rowCard,
                               {
@@ -1549,29 +1611,34 @@ export default function PortfolioHubScreen() {
                               },
                             ]}
                           >
-                            <StockLogo
-                              ticker={stock.ticker}
-                              name={stock.name}
-                              size={38}
-                            />
+                            <Pressable
+                              onPress={() => router.push(`/stock/${stock.ticker}`)}
+                              style={styles.watchlistMainTap}
+                            >
+                              <StockLogo
+                                ticker={stock.ticker}
+                                name={stock.name}
+                                size={38}
+                              />
 
-                            <View style={styles.meta}>
-                              <Text style={type.labelLarge} numberOfLines={1}>
-                                {stock.name}
-                              </Text>
-                              <Text style={type.bodySmall} numberOfLines={1}>
-                                {stock.ticker} ·{' '}
-                                {q?.close
-                                  ? `${formatPriceInr(q.close)} `
-                                  : `${stock.sector}`}
-                                {q?.changePercent !== null &&
-                                q?.changePercent !== undefined ? (
-                                  <Text style={{ color: chgColor }}>
-                                    ({formatSignedPct(q.changePercent)})
-                                  </Text>
-                                ) : null}
-                              </Text>
-                            </View>
+                              <View style={styles.meta}>
+                                <Text style={type.labelLarge} numberOfLines={1}>
+                                  {stock.name}
+                                </Text>
+                                <Text style={type.bodySmall} numberOfLines={1}>
+                                  {stock.ticker} ·{' '}
+                                  {q?.close
+                                    ? `${formatPriceInr(q.close)} `
+                                    : `${stock.sector}`}
+                                  {q?.changePercent !== null &&
+                                  q?.changePercent !== undefined ? (
+                                    <Text style={{ color: chgColor }}>
+                                      ({formatSignedPct(q.changePercent)})
+                                    </Text>
+                                  ) : null}
+                                </Text>
+                              </View>
+                            </Pressable>
 
                             {!inPortfolio && (
                               <Pressable
@@ -1638,7 +1705,7 @@ export default function PortfolioHubScreen() {
                                 color={colors.textMuted}
                               />
                             </Pressable>
-                          </Pressable>
+                          </View>
                         );
                       })}
                     </View>
@@ -2093,6 +2160,13 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     gap: 8,
+  },
+  watchlistMainTap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   meta: {
     flex: 1,

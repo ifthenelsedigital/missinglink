@@ -5,6 +5,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { Platform } from 'react-native';
@@ -179,6 +180,11 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const [remoteState, setRemoteState] = useState<PersistedPortfolioState | null>(
     null,
   );
+  const localStateRef = useRef<PersistedPortfolioState>(localState);
+
+  useEffect(() => {
+    localStateRef.current = localState;
+  }, [localState]);
 
   useEffect(() => {
     if (!user || !firebaseDb) {
@@ -189,30 +195,25 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     const unsub = onSnapshot(userRef, (snap) => {
       if (!snap.exists()) return;
       const d = snap.data() as Record<string, unknown>;
+      const fallback = localStateRef.current;
       setRemoteState((prev) => ({
         holdings: Array.isArray(d.portfolio)
           ? normalizeHoldings(d.portfolio)
-          : prev?.holdings ?? localState.holdings,
+          : prev?.holdings ?? fallback.holdings,
         preferredBroker: d.preferredBroker
           ? normalizeBroker(d.preferredBroker)
-          : prev?.preferredBroker ?? localState.preferredBroker,
+          : prev?.preferredBroker ?? fallback.preferredBroker,
         alertPreferences: d.alertPreferences
           ? normalizePrefs(d.alertPreferences)
-          : prev?.alertPreferences ?? localState.alertPreferences,
+          : prev?.alertPreferences ?? fallback.alertPreferences,
         dismissedAlertIds: Array.isArray(d.dismissedAlertIds)
           ? d.dismissedAlertIds.filter((x): x is string => typeof x === 'string')
-          : prev?.dismissedAlertIds ?? localState.dismissedAlertIds,
+          : prev?.dismissedAlertIds ?? fallback.dismissedAlertIds,
       }));
     });
 
     return unsub;
-  }, [
-    user,
-    localState.holdings,
-    localState.preferredBroker,
-    localState.alertPreferences,
-    localState.dismissedAlertIds,
-  ]);
+  }, [user]);
 
   const activeState = useMemo(() => {
     if (user && firebaseDb && remoteState !== null) {
