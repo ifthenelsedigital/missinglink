@@ -25,7 +25,7 @@ const JOURNEY_STEPS = [
   {
     step: '01',
     title: 'Pick Any Stock',
-    detail: 'Search 2,650+ Indian equities including recent listings like Jio Platforms.',
+    detail: 'Search 2,650+ Indian equities across large-caps, mid-caps, small-caps, and newly listed IPOs.',
   },
   {
     step: '02',
@@ -258,10 +258,10 @@ export default function HomePage() {
                   Log In
                 </a>
                 <a
-                  href={SPLC_URL('JPL')}
+                  href={SPLC_URL('RELIANCE')}
                   className="inline-flex items-center gap-1.5 rounded-xl px-4 py-3 text-sm font-semibold text-[#99F6E4] hover:text-white"
                 >
-                  Inspect Jio Platforms SPLC
+                  Explore Live SPLC Graph
                   <ArrowRight className="h-4 w-4" />
                 </a>
               </div>

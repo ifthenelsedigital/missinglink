@@ -666,35 +666,35 @@ export interface AiShowcaseItem {
 
 export const AI_RESEARCH_SAMPLES: AiShowcaseItem[] = [
   {
-    id: 'jpl',
-    ticker: 'JPL',
-    name: 'Jio Platforms Limited',
-    question: 'What drives Jio Platforms 5G economics and who are its key network dependencies?',
+    id: 'tatamotors',
+    ticker: 'TATAMOTORS',
+    name: 'Tata Motors Ltd.',
+    question: 'Which Indian suppliers and commercial customers move alongside Tata Motors EV cycle?',
     summary:
-      'Jio Platforms Limited anchors its standalone 5G and AirFiber rollout on domestic tower tenancies, optical backhaul equipment, and disciplined tariff competition alongside Bharti Airtel.',
+      'Tata Motors links automotive steel procurement and connected-vehicle engineering with emerging EV fleet adoption across urban quick-commerce operators.',
     drivers: [
       {
-        label: '5G Densification & Tower Infra',
+        label: 'Last-Mile EV Fleet Adoption',
         detail:
-          'Cell-site expansion and rural coverage rely on shared passive tower power and capacity from INDUSTOWER and optical fiber buildouts via HFCL.',
-        linkedTickers: ['INDUSTOWER', 'HFCL'],
+          'Urban dark-store and food delivery expansion at ETERNAL adds demand visibility for compact electric commercial vans.',
+        linkedTickers: ['ETERNAL'],
       },
       {
-        label: 'Two-Player Tariff Equilibrium',
+        label: 'Body Steel & SDV Architecture',
         detail:
-          'ARPU trajectory and postpaid upgrades track directly against primary 5G peer BHARTIARTL across urban mobility and FTTH broadband.',
-        linkedTickers: ['BHARTIARTL', 'IDEA'],
+          'Sheet steel sourcing from TATASTEEL and embedded software development with TCS shape EV unit economics.',
+        linkedTickers: ['TATASTEEL', 'TCS'],
       },
     ],
     risks: [
       {
-        label: 'Backhaul Hardware Lead Times',
+        label: 'Intense Domestic EV SUV Rivalry',
         detail:
-          'Supply chain bottlenecks at radio and optical hardware vendors TEJASNET and HFCL can pace high-density AirFiber additions.',
-        linkedTickers: ['TEJASNET', 'HFCL'],
+          'New electric SUV launches from M&M and MARUTI require continuous trim differentiation and battery cost discipline.',
+        linkedTickers: ['M&M', 'MARUTI'],
       },
     ],
-    citedTickers: ['JPL', 'INDUSTOWER', 'HFCL', 'TEJASNET', 'BHARTIARTL', 'IDEA'],
+    citedTickers: ['TATAMOTORS', 'TATASTEEL', 'TCS', 'ETERNAL', 'M&M', 'MARUTI'],
   },
   {
     id: 'hal',
@@ -728,34 +728,34 @@ export const AI_RESEARCH_SAMPLES: AiShowcaseItem[] = [
     citedTickers: ['HAL', 'BEL', 'LT', 'TATASTEEL'],
   },
   {
-    id: 'tatamotors',
-    ticker: 'TATAMOTORS',
-    name: 'Tata Motors Ltd.',
-    question: 'Which Indian suppliers and commercial customers move alongside Tata Motors EV cycle?',
+    id: 'hdfcbank',
+    ticker: 'HDFCBANK',
+    name: 'HDFC Bank Ltd.',
+    question: 'What technology partners and merchant ecosystems power HDFC Bank digital credit growth?',
     summary:
-      'Tata Motors links automotive steel procurement and connected-vehicle engineering with emerging EV fleet adoption across urban quick-commerce operators.',
+      'HDFC Bank relies on core banking modernization partners alongside consumer merchant networks to scale low-cost CASA deposits and retail card spends.',
     drivers: [
       {
-        label: 'Last-Mile EV Fleet Adoption',
+        label: 'Core Banking & Digital Rails',
         detail:
-          'Urban dark-store and food delivery expansion at ETERNAL adds demand visibility for compact electric commercial vans.',
-        linkedTickers: ['ETERNAL'],
+          'High-volume UPI switching, treasury infrastructure, and digital loan origination pipelines are co-engineered with TCS and INFY.',
+        linkedTickers: ['TCS', 'INFY'],
       },
       {
-        label: 'Body Steel & SDV Architecture',
+        label: 'Co-Branded Consumer Card Ecosystem',
         detail:
-          'Sheet steel sourcing from TATASTEEL and embedded software development with TCS shape EV unit economics.',
-        linkedTickers: ['TATASTEEL', 'TCS'],
+          'Merchant checkout volume and instant settlements connect card fee growth with consumer platforms such as ETERNAL.',
+        linkedTickers: ['ETERNAL'],
       },
     ],
     risks: [
       {
-        label: 'Intense Domestic EV SUV Rivalry',
+        label: 'Deposit Rate & NIM Competition',
         detail:
-          'New electric SUV launches from M&M and MARUTI require continuous trim differentiation and battery cost discipline.',
-        linkedTickers: ['M&M', 'MARUTI'],
+          'Competition for granular retail deposits and unsecured credit underwriting norms against ICICIBANK and BAJFINANCE shapes net interest margins.',
+        linkedTickers: ['ICICIBANK', 'BAJFINANCE'],
       },
     ],
-    citedTickers: ['TATAMOTORS', 'TATASTEEL', 'TCS', 'ETERNAL', 'M&M', 'MARUTI'],
+    citedTickers: ['HDFCBANK', 'TCS', 'INFY', 'ETERNAL', 'ICICIBANK', 'BAJFINANCE'],
   },
 ];

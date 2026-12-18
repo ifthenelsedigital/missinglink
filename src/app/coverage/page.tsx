@@ -25,7 +25,7 @@ export default function CoveragePage() {
               2,650+ Indian Equities Across Every Sector
             </h1>
             <p className="mt-3 text-base leading-relaxed text-[#526765]">
-              Synced from official NSE equity archives including recent IPOs like Jio Platforms Limited (JPL), alongside SENSEX, NIFTY 50, and NIFTY BANK benchmark tracking.
+              Synced from official Indian equity archives across large-caps, mid-caps, small-caps, and newly listed IPOs, alongside SENSEX, NIFTY 50, and NIFTY BANK benchmark tracking.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
