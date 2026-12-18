@@ -52,7 +52,7 @@ export function SectorCoverageBrowser() {
                   <span className="h-2.5 w-2.5 rounded-full border-2 border-[#0B7A75] bg-white" />
                   {item.sector}
                 </span>
-                <span className="rounded-full bg-[#E6F4F3] px-2.5 py-0.5 text-[11px] font-bold text-[#0B7A75]">
+                <span className="text-[11px] font-bold text-[#0B7A75]">
                   {item.count}
                 </span>
               </div>

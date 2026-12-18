@@ -1,7 +1,7 @@
 // src/app/about/page.tsx
 import type { Metadata } from 'next';
 import React from 'react';
-import { ArrowUpRight, Network } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { FaqAccordion } from '@/components/FaqAccordion';
 import { GET_STARTED_URL, LOGIN_URL } from '@/lib/config';
 
@@ -15,11 +15,7 @@ export default function AboutPage() {
   return (
     <div className="bg-[#F7FBFA] py-16">
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBE0DD] bg-white px-3 py-1 text-xs font-bold text-[#0B7A75]">
-          <Network className="h-3.5 w-3.5" />
-          About Missing Link
-        </span>
-        <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-[#081C1B]">
+        <h1 className="font-display text-4xl font-bold tracking-tight text-[#081C1B]">
           Mapping the missing links in Indian corporate value chains
         </h1>
         <p className="mt-4 text-base leading-relaxed text-[#526765]">

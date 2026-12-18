@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
   CandlestickChart,
   GitFork,
-  Layers,
   Sparkles,
 } from 'lucide-react';
 import { InteractiveSplcPlayground } from '@/components/InteractiveSplcPlayground';
@@ -52,12 +51,7 @@ export default function HomePage() {
         <NodeCanvasBackground />
         <div className="relative mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#CBE0DD] bg-[#F4FAF9] px-3.5 py-1.5 text-xs font-bold text-[#0B7A75]">
-              <span className="h-2 w-2 rounded-full bg-[#129A91] animate-node-pulse" />
-              Interactive Supply-Chain Equity Research
-            </div>
-
-            <h1 className="mt-6 font-display text-4xl font-bold tracking-tight text-[#081C1B] sm:text-6xl">
+            <h1 className="font-display text-4xl font-bold tracking-tight text-[#081C1B] sm:text-6xl">
               Every Indian stock lives inside a{' '}
               <span className="text-[#0B7A75]">connected network</span>
             </h1>
@@ -113,11 +107,7 @@ export default function HomePage() {
       <section id="interactive-splc" className="bg-[#F7FBFA] py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4E3E1] bg-white px-3 py-1 text-xs font-bold text-[#0B7A75]">
-              <GitFork className="h-3.5 w-3.5" />
-              Interactive Node Preview
-            </span>
-            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#081C1B] sm:text-4xl">
+            <h2 className="font-display text-3xl font-bold tracking-tight text-[#081C1B] sm:text-4xl">
               Explore live supply chains right here
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-[#526765] sm:text-base">
@@ -196,11 +186,7 @@ export default function HomePage() {
       <section className="bg-[#F7FBFA] py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4E3E1] bg-white px-3 py-1 text-xs font-bold text-[#0B7A75]">
-              <Layers className="h-3.5 w-3.5" />
-              Node-Driven Workflow
-            </span>
-            <h2 className="mt-3 font-display text-3xl font-bold text-[#081C1B]">
+            <h2 className="font-display text-3xl font-bold text-[#081C1B]">
               From single ticker to full ecosystem in four steps
             </h2>
           </div>

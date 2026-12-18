@@ -19,8 +19,7 @@ export function Footer() {
             <p className="mt-3 text-sm leading-relaxed text-[#526765]">
               Interactive supply-chain intelligence and AI research built for Indian equity markets.
             </p>
-            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#D7E6E4] bg-white px-2.5 py-1 text-xs font-medium text-[#0B7A75]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#129A91]" />
+            <p className="mt-3 text-xs font-medium text-[#0B7A75]">
               Terminal host: {APP_URL.replace(/^https?:\/\//, '')}
             </p>
           </div>

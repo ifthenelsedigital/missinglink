@@ -1,7 +1,7 @@
 // src/app/coverage/page.tsx
 import type { Metadata } from 'next';
 import React from 'react';
-import { ArrowUpRight, Globe2 } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { SectorCoverageBrowser } from '@/components/SectorCoverageBrowser';
 import { appUrl, GET_STARTED_URL } from '@/lib/config';
 
@@ -17,11 +17,7 @@ export default function CoveragePage() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBE0DD] bg-white px-3 py-1 text-xs font-bold text-[#0B7A75]">
-              <Globe2 className="h-3.5 w-3.5" />
-              Market Coverage
-            </span>
-            <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-[#081C1B]">
+            <h1 className="font-display text-4xl font-bold tracking-tight text-[#081C1B]">
               2,650+ Indian Equities Across Every Sector
             </h1>
             <p className="mt-3 text-base leading-relaxed text-[#526765]">

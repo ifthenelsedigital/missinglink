@@ -327,11 +327,8 @@ export function InteractiveSplcPlayground() {
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
-                  style={{
-                    backgroundColor: ROLE_STYLES[activePartner.role].bg,
-                    color: ROLE_STYLES[activePartner.role].color,
-                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold"
+                  style={{ color: ROLE_STYLES[activePartner.role].color }}
                 >
                   <span
                     className="h-2 w-2 rounded-full border bg-white"

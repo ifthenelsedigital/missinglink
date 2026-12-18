@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ArrowUpRight, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Sparkles } from 'lucide-react';
 import { AI_RESEARCH_SAMPLES } from '@/data/networkData';
 import { STOCK_URL } from '@/lib/config';
 
@@ -39,11 +39,6 @@ export function InteractiveAiDemo() {
             );
           })}
         </div>
-
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C9A227]/45 bg-[#FEF8E8] px-3 py-1 text-xs font-bold text-[#9A7410]">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          SEBI-Safe Guardrails Active
-        </span>
       </div>
 
       <div className="mt-6 rounded-2xl border border-[#DCE9E7] bg-[#F7FBFA] p-4">

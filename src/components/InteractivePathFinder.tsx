@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Link2 } from 'lucide-react';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { COMPANY_NETWORKS, findShortestSupplyPath } from '@/data/networkData';
 import { SPLC_URL, STOCK_URL } from '@/lib/config';
 
@@ -36,11 +36,7 @@ export function InteractivePathFinder() {
     <div className="rounded-3xl border border-[#DCE9E7] bg-white p-6 shadow-lg shadow-[#0B7A75]/5 sm:p-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4F3] px-3 py-1 text-xs font-bold text-[#0B7A75]">
-            <Link2 className="h-3.5 w-3.5" />
-            Multi-Hop Missing Link Finder
-          </span>
-          <h3 className="mt-2 font-display text-2xl font-bold text-[#081C1B]">
+          <h3 className="font-display text-2xl font-bold text-[#081C1B]">
             Trace Hidden Corporate Connections
           </h3>
         </div>
@@ -113,7 +109,7 @@ export function InteractivePathFinder() {
                 {idx < chainTickers.length - 1 && (
                   <div className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B7A75]">
                     <ArrowRight className="h-4 w-4" />
-                    <span className="rounded-md bg-[#E6F4F3] px-2 py-0.5 text-[11px]">
+                    <span className="px-1 text-[11px] font-bold">
                       {path[idx].role}
                     </span>
                     <ArrowRight className="h-4 w-4" />

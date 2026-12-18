@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   BookmarkCheck,
   CandlestickChart,
-  Compass,
   GitFork,
   Layers,
 } from 'lucide-react';
@@ -58,11 +57,7 @@ export default function PlatformPage() {
     <div className="bg-[#F7FBFA] py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBE0DD] bg-white px-3 py-1 text-xs font-bold text-[#0B7A75]">
-            <Compass className="h-3.5 w-3.5" />
-            Platform Modules
-          </span>
-          <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-[#081C1B]">
+          <h1 className="font-display text-4xl font-bold tracking-tight text-[#081C1B]">
             Built like a modern Indian equity terminal
           </h1>
           <p className="mt-3 text-base leading-relaxed text-[#526765]">
@@ -97,9 +92,6 @@ export default function PlatformPage() {
                   <div className="flex items-center justify-between">
                     <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[#CBE0DD] bg-[#F4FAF9] text-[#0B7A75]">
                       <Icon className="h-5 w-5" />
-                    </span>
-                    <span className="rounded-full bg-[#E6F4F3] px-3 py-1 text-xs font-bold text-[#0B7A75]">
-                      {mod.tag}
                     </span>
                   </div>
                   <h2 className="mt-5 font-display text-xl font-bold text-[#081C1B]">
