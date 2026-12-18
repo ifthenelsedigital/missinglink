@@ -1,0 +1,19 @@
+# Firebase App Hosting configuration for Missing Link marketing website (root domain backend)
+runConfig:
+  cpu: 1
+  memoryMiB: 512
+  minInstances: 0
+  maxInstances: 10
+  concurrency: 80
+
+env:
+  - variable: NEXT_PUBLIC_APP_URL
+    value: https://app.missinglink.in
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_SITE_URL
+    value: https://missinglink.in
+    availability:
+      - BUILD
+      - RUNTIME

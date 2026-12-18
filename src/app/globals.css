@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #ffffff;
+  --surface: #f7fbfa;
+  --surface-elevated: #eff6f5;
+  --ink: #081c1b;
+  --ink-muted: #526765;
+  --teal: #0b7a75;
+  --teal-bright: #129a91;
+  --teal-soft: #e6f4f3;
+  --gold: #c9a227;
+  --border: #d9e6e4;
+}
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-dm), var(--font-jakarta), system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.bg-node-dots {
+  background-image: radial-gradient(rgba(11, 122, 117, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+@keyframes nodePulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.25;
+  }
+}
+
+.animate-node-pulse {
+  animation: nodePulse 2.8s ease-in-out infinite;
+}
