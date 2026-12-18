@@ -64,6 +64,34 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Community-submitted inaccuracy reports on SPLC graph edges
+    match /splcFlags/{flagId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly([
+          'focalTicker',
+          'nodeTicker',
+          'role',
+          'reason',
+          'reportedBy',
+          'createdAt'
+        ])
+        && request.resource.data.focalTicker is string
+        && request.resource.data.focalTicker.size() >= 1
+        && request.resource.data.focalTicker.size() <= 20
+        && request.resource.data.nodeTicker is string
+        && request.resource.data.nodeTicker.size() >= 1
+        && request.resource.data.nodeTicker.size() <= 20
+        && request.resource.data.role in ['Supplier', 'Customer', 'Peer']
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 3
+        && request.resource.data.reason.size() <= 140
+        && request.resource.data.reportedBy is string
+        && request.resource.data.reportedBy.size() >= 1
+        && request.resource.data.reportedBy.size() <= 100
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
     // Deny access to all other collections by default
     match /{document=**} {
       allow read, write: if false;

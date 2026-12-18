@@ -14,7 +14,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BrokerTradeSheet } from '../../src/components/BrokerTradeSheet';
+import { BROKER_LABELS, BrokerTradeSheet } from '../../src/components/BrokerTradeSheet';
+import { EdgeTrustBadgeRow } from '../../src/components/EdgeTrustBadgeRow';
 import { FormattedAiText } from '../../src/components/FormattedAiText';
 import { MissingLinkLogo } from '../../src/components/MissingLinkLogo';
 import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
@@ -23,6 +24,7 @@ import { StockLogo } from '../../src/components/StockLogo';
 import { RoleFilter, SupplyChainGraph } from '../../src/components/SupplyChainGraph';
 import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
 import { TradingViewSymbolOverview } from '../../src/components/TradingViewWidget';
+import { usePortfolio } from '../../src/context/PortfolioContext';
 import { useStockDirectory } from '../../src/context/StockDirectoryContext';
 import { SupplyChainNode } from '../../src/data/indianStocks';
 import {
@@ -31,12 +33,21 @@ import {
   WebSourceLink,
 } from '../../src/services/dynamicSupplyChain';
 import {
+  fetchFundamentalsBatch,
+  StockFundamentals,
+} from '../../src/services/fundamentalsService';
+import {
   GeminiResearchResult,
   generateStockResearchBrief,
   generateSupplyChainImpactAnalysis,
 } from '../../src/services/geminiResearch';
+import {
+  EdgeFlagSummary,
+  fetchEdgeFlagsForStock,
+} from '../../src/services/splcTrustService';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { createTypography, FontFamily } from '../../src/theme/typography';
+import { simulatePortfolioShock } from '../../src/utils/portfolioExposureEngine';
 import {
   findMissingLinkPath,
   getSupplyChainSummary,
@@ -56,6 +67,7 @@ export default function LinksScreen() {
   const isDesktop = width >= 960;
   const { stocks, getStock, setStockSupplyChain, supplyChainMeta } =
     useStockDirectory();
+  const { holdings, preferredBroker } = usePortfolio();
 
   const initialTicker =
     typeof params.ticker === 'string' && params.ticker.trim().length > 0
@@ -95,6 +107,10 @@ export default function LinksScreen() {
   const [geminiResults, setGeminiResults] = useState<
     Record<string, GeminiResearchResult>
   >({});
+  const [edgeFlags, setEdgeFlags] = useState<Record<string, EdgeFlagSummary>>({});
+  const [portfolioQuotes, setPortfolioQuotes] = useState<
+    Record<string, StockFundamentals>
+  >({});
 
   const stock = getStock(initialTicker);
   const summary = useMemo(() => getSupplyChainSummary(stock), [stock]);
@@ -129,6 +145,31 @@ export default function LinksScreen() {
     sector: spotSector,
     industry: spotIndustry,
   } = spotlightStock;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchEdgeFlagsForStock(focalTicker).then((flags) => {
+      if (!cancelled) setEdgeFlags(flags);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [focalTicker]);
+
+  useEffect(() => {
+    if (activeMode !== 'ripple' || holdings.length === 0) return;
+    let cancelled = false;
+    const items = holdings.map((h) => {
+      const s = getStock(h.ticker);
+      return { ticker: s.ticker, tvSymbol: s.tvSymbol };
+    });
+    fetchFundamentalsBatch(items).then((res) => {
+      if (!cancelled) setPortfolioQuotes(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMode, holdings, getStock]);
 
   useEffect(() => {
     if (isSplcHydrated && isSplcCacheFresh(currentSplcMeta?.fetchedAtMs)) {
@@ -271,6 +312,18 @@ export default function LinksScreen() {
   const rippleItems = useMemo(
     () => simulateShockPropagation(stock.ticker, scenario, stocks),
     [stock.ticker, scenario, stocks],
+  );
+
+  const portfolioShock = useMemo(
+    () =>
+      simulatePortfolioShock(
+        stock.ticker,
+        scenario,
+        holdings,
+        portfolioQuotes,
+        stocks,
+      ),
+    [stock.ticker, scenario, holdings, portfolioQuotes, stocks],
   );
 
   const geminiKey = `${stock.ticker}:${scenario}`;
@@ -1092,6 +1145,22 @@ export default function LinksScreen() {
                       {selectedNode.relationshipDetail}
                     </Text>
 
+                    <EdgeTrustBadgeRow
+                      focalTicker={stock.ticker}
+                      node={selectedNode}
+                      flagSummary={edgeFlags[selectedNode.ticker]}
+                      onFlagSubmitted={(nodeTk, reason) =>
+                        setEdgeFlags((prev) => ({
+                          ...prev,
+                          [nodeTk]: {
+                            count: (prev[nodeTk]?.count ?? 0) + 1,
+                            latestReason: reason,
+                            flaggedByUser: true,
+                          },
+                        }))
+                      }
+                    />
+
                     <View style={styles.inspectorActions}>
                       <Pressable
                         onPress={() => focusStock(selectedNode.ticker, true)}
@@ -1174,6 +1243,7 @@ export default function LinksScreen() {
                           </Text>
                           <Text style={type.bodySmall} numberOfLines={1}>
                             {node.role} · {node.exposure}
+                            {node.confidence ? ` · ${node.confidence}` : ''}
                           </Text>
                         </View>
                         <View style={styles.tableRight}>
@@ -1627,6 +1697,109 @@ export default function LinksScreen() {
                 </View>
               </View>
 
+              {/* Personal Portfolio Exposure to Shock */}
+              {holdings.length > 0 && (
+                <View
+                  style={[
+                    styles.inspectorCard,
+                    {
+                      marginTop: 14,
+                      backgroundColor: colors.surface,
+                      borderColor:
+                        portfolioShock.affectedHoldings.length > 0
+                          ? colors.warning
+                          : colors.positive,
+                    },
+                  ]}
+                >
+                  <View style={styles.rippleTop}>
+                    <Ionicons
+                      name={
+                        portfolioShock.affectedHoldings.length > 0
+                          ? 'shield-half-outline'
+                          : 'shield-checkmark-outline'
+                      }
+                      size={17}
+                      color={
+                        portfolioShock.affectedHoldings.length > 0
+                          ? colors.warning
+                          : colors.positive
+                      }
+                    />
+                    <Text style={[type.labelLarge, { flex: 1 }]}>
+                      Your Portfolio Exposure to {stock.ticker}
+                    </Text>
+                    <View
+                      style={[
+                        styles.roleBadge,
+                        {
+                          backgroundColor:
+                            portfolioShock.affectedHoldings.length > 0
+                              ? 'rgba(217, 119, 6, 0.14)'
+                              : 'rgba(5, 150, 105, 0.14)',
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          type.labelSmall,
+                          {
+                            color:
+                              portfolioShock.affectedHoldings.length > 0
+                                ? colors.warning
+                                : colors.positive,
+                          },
+                        ]}
+                      >
+                        {portfolioShock.affectedHoldings.length > 0
+                          ? `${portfolioShock.totalPortfolioWeightExposedPct}% Exposed`
+                          : 'Insulated'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {portfolioShock.affectedHoldings.length === 0 ? (
+                    <Text
+                      style={[
+                        type.bodySmall,
+                        { color: colors.textSecondary, marginTop: 6 },
+                      ]}
+                    >
+                      None of your {holdings.length} portfolio holdings show a Tier-1 or Tier-2 supply-chain dependency on {stock.ticker}.
+                    </Text>
+                  ) : (
+                    <View style={{ gap: 8, marginTop: 10 }}>
+                      {portfolioShock.affectedHoldings.map((item) => (
+                        <Pressable
+                          key={`port-${item.holdingTicker}`}
+                          onPress={() => setInspectedTicker(item.holdingTicker)}
+                          style={[
+                            styles.smallChip,
+                            {
+                              backgroundColor: colors.surfaceElevated,
+                              borderColor: colors.border,
+                              paddingVertical: 8,
+                            },
+                          ]}
+                        >
+                          <Text style={type.labelMedium}>
+                            {item.holdingTicker} ({item.holdingWeightPct}% of portfolio) · {item.pathLabel}
+                          </Text>
+                          <Text
+                            style={[
+                              type.bodySmall,
+                              { color: colors.textSecondary, marginTop: 2 },
+                            ]}
+                          >
+                            {item.impactNote}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+
               <Text style={[type.sectionHeader, { marginTop: 16, marginBottom: 10 }]}>
                 Propagated Ripple Exposure ({rippleItems.length})
               </Text>
@@ -1789,6 +1962,22 @@ export default function LinksScreen() {
                       <Text style={[type.bodySmall, { color: colors.textSecondary }]}>
                         {inspectedLinkNode.relationshipDetail}
                       </Text>
+                      <EdgeTrustBadgeRow
+                        focalTicker={stock.ticker}
+                        node={inspectedLinkNode}
+                        flagSummary={edgeFlags[inspectedLinkNode.ticker]}
+                        compact
+                        onFlagSubmitted={(nodeTk, reason) =>
+                          setEdgeFlags((prev) => ({
+                            ...prev,
+                            [nodeTk]: {
+                              count: (prev[nodeTk]?.count ?? 0) + 1,
+                              latestReason: reason,
+                              flaggedByUser: true,
+                            },
+                          }))
+                        }
+                      />
                     </View>
                   )}
 
@@ -1922,7 +2111,7 @@ export default function LinksScreen() {
                       ]}
                     >
                       <Text style={[type.labelSmall, { color: activeBtnText }]}>
-                        Buy / Sell
+                        Trade · {BROKER_LABELS[preferredBroker]}
                       </Text>
                     </Pressable>
                   </View>

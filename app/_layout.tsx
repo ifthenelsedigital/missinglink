@@ -18,6 +18,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnimatedSplash } from '../src/components/AnimatedSplash';
 import { AuthProvider } from '../src/context/AuthContext';
+import { PortfolioProvider } from '../src/context/PortfolioContext';
 import { StockDirectoryProvider } from '../src/context/StockDirectoryContext';
 import { WatchlistProvider } from '../src/context/WatchlistContext';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeContext';
@@ -83,7 +84,9 @@ export default function RootLayout() {
         <AuthProvider>
           <StockDirectoryProvider>
             <WatchlistProvider>
-              <RootStack />
+              <PortfolioProvider>
+                <RootStack />
+              </PortfolioProvider>
             </WatchlistProvider>
           </StockDirectoryProvider>
         </AuthProvider>

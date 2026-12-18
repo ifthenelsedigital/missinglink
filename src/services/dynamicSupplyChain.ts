@@ -2,6 +2,11 @@
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { firebaseDb } from '../config/firebase';
 import { IndianStock, SupplyChainNode } from '../data/indianStocks';
+import {
+  canonicalizeIndianTicker,
+  getKnownNseTickerCount,
+  isKnownNseTicker,
+} from './stockDirectoryService';
 
 const GEMINI_PRIMARY_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_FALLBACK_MODEL = 'gemini-3-flash-preview';
@@ -14,7 +19,12 @@ export function isSplcCacheFresh(fetchedAtMs?: number): boolean {
     Date.now() - fetchedAtMs < SPLC_CACHE_TTL_MS
   );
 }
-const SPLC_SCHEMA_VERSION = 3;
+
+function getCurrentYearMonth(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+const SPLC_SCHEMA_VERSION = 4;
 const SEARCH_GROUNDING_COOLDOWN_MS = 30 * 60 * 1000;
 
 export type DynamicSupplyChainStockInput = Pick<
@@ -61,6 +71,10 @@ const SUPPLY_CHAIN_SCHEMA = {
           exposure: { type: 'STRING' },
           relationshipDetail: { type: 'STRING' },
           weight: { type: 'NUMBER' },
+          confidence: { type: 'STRING', enum: ['High', 'Medium', 'Low'] },
+          sourceTitle: { type: 'STRING' },
+          sourceUrl: { type: 'STRING' },
+          reportedDate: { type: 'STRING' },
         },
         required: [
           'ticker',
@@ -69,6 +83,7 @@ const SUPPLY_CHAIN_SCHEMA = {
           'exposure',
           'relationshipDetail',
           'weight',
+          'confidence',
         ],
       },
     },
@@ -76,22 +91,47 @@ const SUPPLY_CHAIN_SCHEMA = {
   required: ['nodes'],
 };
 
+function sanitizeConfidence(
+  raw: unknown,
+  weight: number,
+  verified: boolean,
+): 'High' | 'Medium' | 'Low' {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === 'high') return verified ? 'High' : 'Medium';
+  if (val === 'medium') return 'Medium';
+  if (val === 'low') return 'Low';
+  if (verified && weight >= 0.75) return 'High';
+  if (verified && weight >= 0.48) return 'Medium';
+  return 'Low';
+}
+
+function sanitizeSourceUrl(rawUrl: unknown, fallbackUrl: string): string {
+  const raw = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (/^https:\/\/[^\s]+$/i.test(raw)) {
+    return raw.slice(0, 240);
+  }
+  return fallbackUrl;
+}
+
 function normalizeNodes(
   rawList: unknown,
   focalTicker: string,
+  graphSources?: WebSourceLink[],
 ): SupplyChainNode[] {
   if (!Array.isArray(rawList)) return [];
-  const focal = focalTicker.trim().toUpperCase();
+  const focal = canonicalizeIndianTicker(focalTicker);
   const seen = new Set<string>();
-  const out: SupplyChainNode[] = [];
+  const parsed: SupplyChainNode[] = [];
+  const defaultDate = getCurrentYearMonth();
+  const nseFilingFallbackUrl = `https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(
+    focal,
+  )}`;
+  const primaryGraphSource = graphSources?.[0];
 
   for (const item of rawList) {
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
-    const ticker = String(obj.ticker ?? '')
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9&-]/g, '');
+    const ticker = canonicalizeIndianTicker(String(obj.ticker ?? ''));
     const name = String(obj.name ?? '').trim();
     const rawRole = String(obj.role ?? '').trim();
     const role: SupplyChainNode['role'] =
@@ -111,8 +151,27 @@ function normalizeNodes(
       continue;
     }
 
+    const verifiedTicker = isKnownNseTicker(ticker);
+    const confidence = sanitizeConfidence(obj.confidence, weight, verifiedTicker);
+    const rawSourceTitle = String(obj.sourceTitle ?? '').trim();
+    const sourceTitle =
+      rawSourceTitle ||
+      primaryGraphSource?.title ||
+      'NSE Corporate Filings';
+    const sourceUrl = sanitizeSourceUrl(
+      obj.sourceUrl,
+      primaryGraphSource?.uri || nseFilingFallbackUrl,
+    );
+    const rawDate = String(obj.reportedDate ?? '').trim();
+    const reportedDate =
+      /^(20\d{2}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?|FY\d{2,4})$/i.test(
+        rawDate,
+      )
+        ? rawDate
+        : defaultDate;
+
     seen.add(ticker);
-    out.push({
+    parsed.push({
       ticker,
       name,
       role,
@@ -121,10 +180,23 @@ function normalizeNodes(
       price: 0,
       changePercent: 0,
       weight,
+      confidence,
+      sourceTitle: sourceTitle.slice(0, 72),
+      sourceUrl,
+      reportedDate,
+      verifiedTicker,
     });
   }
 
-  return out.slice(0, 10);
+  // Filter out hallucinated/unlisted symbols when full NSE directory is loaded
+  if (getKnownNseTickerCount() > 50) {
+    const verifiedOnly = parsed.filter((n) => n.verifiedTicker);
+    if (verifiedOnly.length >= 2) {
+      return verifiedOnly.slice(0, 10);
+    }
+  }
+
+  return parsed.slice(0, 10);
 }
 
 function extractTextAndSources(data: unknown): {
@@ -163,6 +235,7 @@ function extractTextAndSources(data: unknown): {
 function tryParseNodesFromText(
   text: string,
   focalTicker: string,
+  sources?: WebSourceLink[],
 ): SupplyChainNode[] {
   const trimmed = text.trim();
   const candidates: string[] = [trimmed];
@@ -175,12 +248,13 @@ function tryParseNodesFromText(
     try {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        const nodes = normalizeNodes(parsed, focalTicker);
+        const nodes = normalizeNodes(parsed, focalTicker, sources);
         if (nodes.length >= 2) return nodes;
       } else if (parsed && typeof parsed === 'object' && 'nodes' in parsed) {
         const nodes = normalizeNodes(
           (parsed as { nodes?: unknown }).nodes,
           focalTicker,
+          sources,
         );
         if (nodes.length >= 2) return nodes;
       }
@@ -215,7 +289,7 @@ Output strict JSON ${
     useSearchGrounding
       ? 'array of objects'
       : 'object {"nodes": [...]}'
-  } with keys: ticker, name, role ("Supplier" | "Customer" | "Peer"), exposure (2-5 words), relationshipDetail (1 factual sentence), weight (number 0.35 to 0.95).`;
+  } with keys: ticker, name, role ("Supplier" | "Customer" | "Peer"), exposure (2-5 words), relationshipDetail (1 factual sentence), weight (number 0.35 to 0.95), confidence ("High" | "Medium" | "Low"), sourceTitle (concise source e.g. "NSE Annual Report FY25" or "BSE Investor Presentation"), reportedDate ("YYYY-MM" of latest confirmed disclosure), and optional sourceUrl (official https URL if known).`;
 
   const body: Record<string, unknown> = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -250,7 +324,7 @@ Output strict JSON ${
     }
 
     const { text, sources } = extractTextAndSources(data);
-    const nodes = tryParseNodesFromText(text, stock.ticker);
+    const nodes = tryParseNodesFromText(text, stock.ticker, sources);
     if (nodes.length === 0) {
       return {
         nodes: [],
@@ -354,7 +428,8 @@ export async function fetchDynamicSupplyChain(
             const fetchedAtMs = d.updatedAt?.toMillis?.();
             const age =
               fetchedAtMs !== undefined ? Date.now() - fetchedAtMs : SPLC_CACHE_TTL_MS;
-            const cachedNodes = normalizeNodes(d.nodes, cleanTicker);
+            const cachedSources = Array.isArray(d.sources) ? d.sources : undefined;
+            const cachedNodes = normalizeNodes(d.nodes, cleanTicker, cachedSources);
             if (
               d.schemaVersion === SPLC_SCHEMA_VERSION &&
               cachedNodes.length >= 2 &&

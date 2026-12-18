@@ -31,6 +31,11 @@ export interface SupplyChainNode {
   price: number;
   changePercent: number;
   weight: number;
+  confidence?: 'High' | 'Medium' | 'Low';
+  sourceTitle?: string;
+  sourceUrl?: string;
+  reportedDate?: string;
+  verifiedTicker?: boolean;
 }
 
 export type ChartTimeframe = '1D' | '1W' | '1M' | '1Y';

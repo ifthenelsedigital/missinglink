@@ -452,6 +452,9 @@ function NodeCard({
         >
           {node.ticker}
         </Text>
+        {node.verifiedTicker !== false && (
+          <Ionicons name="checkmark-circle" size={11} color={colors.positive} />
+        )}
         <View style={[styles.dot, { backgroundColor: dotColor }]} />
         {!compact && (
           <Text

@@ -8,6 +8,35 @@ const WEB_LOCAL_CSV_URL = '/data/nse_equities.csv';
 const GITHUB_FALLBACK_CSV_URL =
   'https://raw.githubusercontent.com/ifthenelsedigital/missinglink/main/public/data/nse_equities.csv';
 
+const TICKER_RENAMES: Record<string, string> = {
+  ZOMATO: 'ETERNAL',
+  LTI: 'LTIM',
+  MINDTREE: 'LTIM',
+};
+
+const knownNseTickers = new Set<string>(
+  INDIAN_STOCKS.map((s) => s.ticker.trim().toUpperCase()),
+);
+
+export function canonicalizeIndianTicker(raw: string): string {
+  const stripped = raw
+    .trim()
+    .toUpperCase()
+    .replace(/^(NSE|BSE)[:.\s-]+/i, '')
+    .replace(/[^A-Z0-9&-]/g, '');
+  if (!stripped) return '';
+  return TICKER_RENAMES[stripped] ?? stripped;
+}
+
+export function isKnownNseTicker(ticker: string): boolean {
+  const clean = canonicalizeIndianTicker(ticker);
+  return clean.length > 0 && knownNseTickers.has(clean);
+}
+
+export function getKnownNseTickerCount(): number {
+  return knownNseTickers.size;
+}
+
 function parseCsvLine(line: string): string[] {
   const cols: string[] = [];
   let current = '';
@@ -186,6 +215,7 @@ export function parseNifty500Csv(csvText: string): IndianStock[] {
         : undefined;
 
     if (!symbol || !companyName || symbol.startsWith('DUMMY')) continue;
+    knownNseTickers.add(symbol);
 
     const existing = enrichedMap.get(symbol);
     if (existing) {

@@ -13,10 +13,12 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BrokerTradeSheet } from '../../src/components/BrokerTradeSheet';
+import { BROKER_LABELS, BrokerTradeSheet } from '../../src/components/BrokerTradeSheet';
+import { EdgeTrustBadgeRow } from '../../src/components/EdgeTrustBadgeRow';
 import { FormattedAiText } from '../../src/components/FormattedAiText';
 import { ResponsiveContainer } from '../../src/components/ResponsiveContainer';
 import { StockAiChatModal } from '../../src/components/StockAiChatModal';
+import { StockFundamentalsCard } from '../../src/components/StockFundamentalsCard';
 import { StockLogo } from '../../src/components/StockLogo';
 import { SupplyChainGraph } from '../../src/components/SupplyChainGraph';
 import { ThemeToggleButton } from '../../src/components/ThemeToggleButton';
@@ -24,6 +26,7 @@ import {
   TradingViewFinancials,
   TradingViewSymbolOverview,
 } from '../../src/components/TradingViewWidget';
+import { usePortfolio } from '../../src/context/PortfolioContext';
 import { useStockDirectory } from '../../src/context/StockDirectoryContext';
 import { useWatchlist } from '../../src/context/WatchlistContext';
 import { SupplyChainNode } from '../../src/data/indianStocks';
@@ -36,6 +39,10 @@ import {
   GeminiResearchResult,
   generateStockResearchBrief,
 } from '../../src/services/geminiResearch';
+import {
+  EdgeFlagSummary,
+  fetchEdgeFlagsForStock,
+} from '../../src/services/splcTrustService';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { createTypography, FontFamily } from '../../src/theme/typography';
 
@@ -47,6 +54,7 @@ export default function StockDetailScreen() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
   const { isWatchlisted, toggle } = useWatchlist();
+  const { preferredBroker } = usePortfolio();
   const { getStock, setStockSupplyChain, supplyChainMeta } = useStockDirectory();
 
   const stock = getStock(typeof ticker === 'string' ? ticker : 'RELIANCE');
@@ -69,6 +77,7 @@ export default function StockDetailScreen() {
   >({});
   const [selectedNode, setSelectedNode] = useState<SupplyChainNode | null>(null);
   const [tradeStockTicker, setTradeStockTicker] = useState<string | null>(null);
+  const [edgeFlags, setEdgeFlags] = useState<Record<string, EdgeFlagSummary>>({});
 
   const currentGemini = geminiByTicker[stock.ticker] ?? null;
   const currentSplcError = splcErrorsByTicker[stock.ticker] ?? null;
@@ -86,6 +95,17 @@ export default function StockDetailScreen() {
     sector: stockSector,
     industry: stockIndustry,
   } = stock;
+
+  useEffect(() => {
+    if (sectionTab !== 'links') return;
+    let cancelled = false;
+    fetchEdgeFlagsForStock(stockTicker).then((flags) => {
+      if (!cancelled) setEdgeFlags(flags);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sectionTab, stockTicker]);
 
   useEffect(() => {
     if (sectionTab !== 'links') return;
@@ -552,37 +572,16 @@ export default function StockDetailScreen() {
                 </View>
               </View>
 
-              {/* Live Fundamentals Shortcut */}
-              <View style={[styles.padH, { marginTop: 14 }]}>
-                <Pressable
-                  onPress={() => setSectionTab('financials')}
-                  style={[
-                    styles.card,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                    },
-                  ]}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={type.labelLarge}>
-                      Live Fundamentals &amp; Statements
-                    </Text>
-                    <Text style={[type.bodySmall, { marginTop: 3 }]}>
-                      View real market cap, P/E, margins &amp; balance sheet via
-                      TradingView
-                    </Text>
-                  </View>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={18}
-                    color={colors.accent}
-                  />
-                </Pressable>
+              {/* Key Live Fundamentals */}
+              <Text style={[type.sectionHeader, styles.sectionTitle]}>
+                Fundamentals
+              </Text>
+              <View style={styles.padH}>
+                <StockFundamentalsCard
+                  ticker={stock.ticker}
+                  tvSymbol={stock.tvSymbol}
+                  onOpenStatements={() => setSectionTab('financials')}
+                />
               </View>
 
               {/* Company Profile */}
@@ -878,6 +877,22 @@ export default function StockDetailScreen() {
                         </Text>
                       </View>
 
+                      <EdgeTrustBadgeRow
+                        focalTicker={stock.ticker}
+                        node={activeNode}
+                        flagSummary={edgeFlags[activeNode.ticker]}
+                        onFlagSubmitted={(nodeTk, reason) =>
+                          setEdgeFlags((prev) => ({
+                            ...prev,
+                            [nodeTk]: {
+                              count: (prev[nodeTk]?.count ?? 0) + 1,
+                              latestReason: reason,
+                              flaggedByUser: true,
+                            },
+                          }))
+                        }
+                      />
+
                       <Text
                         style={[
                           type.bodySmall,
@@ -959,6 +974,13 @@ export default function StockDetailScreen() {
                   TradingView
                 </Text>
               </View>
+              <View style={[styles.padH, { marginBottom: 14 }]}>
+                <StockFundamentalsCard
+                  ticker={stock.ticker}
+                  tvSymbol={stock.tvSymbol}
+                  compact
+                />
+              </View>
               <View style={styles.padH}>
                 <TradingViewFinancials ticker={stock.ticker} height={540} />
               </View>
@@ -1019,7 +1041,7 @@ export default function StockDetailScreen() {
                   { color: isDark ? '#041918' : '#FFFFFF' },
                 ]}
               >
-                Buy / Sell
+                Trade · {BROKER_LABELS[preferredBroker]}
               </Text>
             </Pressable>
           </View>

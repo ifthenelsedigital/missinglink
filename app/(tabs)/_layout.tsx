@@ -57,10 +57,10 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="watchlist"
         options={{
-          title: 'Watchlist',
+          title: 'Portfolio',
           tabBarIcon: ({ focused }) => (
             <Ionicons
-              name={focused ? 'bookmark' : 'bookmark-outline'}
+              name={focused ? 'briefcase' : 'briefcase-outline'}
               size={20}
               color={focused ? colors.accent : colors.textSecondary}
             />

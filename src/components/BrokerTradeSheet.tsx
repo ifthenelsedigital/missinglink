@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,15 +10,26 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { BrokerId, usePortfolio } from '../context/PortfolioContext';
 import { IndianStock } from '../data/indianStocks';
 import { useTheme } from '../theme/ThemeContext';
 import { FontFamily } from '../theme/typography';
 
+export const BROKER_LABELS: Record<BrokerId, string> = {
+  angelone: 'Angel One',
+  zerodha: 'Zerodha',
+  groww: 'Groww',
+  upstox: 'Upstox',
+  dhan: 'Dhan',
+};
+
 interface BrokerOption {
-  id: string;
+  id: BrokerId;
   name: string;
   tagline: string;
   badge: string;
+  copiesTicker?: boolean;
   buildUrl: (stock: IndianStock) => string;
 }
 
@@ -25,38 +37,41 @@ const BROKERS: BrokerOption[] = [
   {
     id: 'angelone',
     name: 'Angel One',
-    tagline: 'Open on Angel One web & mobile',
-    badge: 'Popular',
+    tagline: 'Open directly on Angel One stock search',
+    badge: 'Direct Search',
     buildUrl: (stock) =>
       `https://www.angelone.in/search?q=${encodeURIComponent(stock.ticker)}`,
+  },
+  {
+    id: 'zerodha',
+    name: 'Zerodha Kite',
+    tagline: 'Copies ticker and opens Kite terminal',
+    badge: 'Active Traders',
+    copiesTicker: true,
+    buildUrl: () => 'https://kite.zerodha.com/',
   },
   {
     id: 'groww',
     name: 'Groww',
     tagline: 'Search and place order via Groww',
-    badge: 'Clean UI',
+    badge: 'Direct Search',
     buildUrl: (stock) =>
       `https://groww.in/search?q=${encodeURIComponent(stock.name)}`,
   },
   {
-    id: 'zerodha',
-    name: 'Zerodha Kite',
-    tagline: 'Execute on Zerodha Kite terminal',
-    badge: 'Active Traders',
-    buildUrl: () => 'https://kite.zerodha.com/',
-  },
-  {
     id: 'upstox',
     name: 'Upstox',
-    tagline: 'Continue on Upstox brokerage',
+    tagline: 'Copies ticker and opens Upstox platform',
     badge: 'Fast Execution',
+    copiesTicker: true,
     buildUrl: () => 'https://upstox.com/stocks/',
   },
   {
     id: 'dhan',
     name: 'Dhan',
-    tagline: 'Open on Dhan web platform',
+    tagline: 'Copies ticker and opens Dhan web terminal',
     badge: 'Charts + Orders',
+    copiesTicker: true,
     buildUrl: () => 'https://web.dhan.co/',
   },
 ];
@@ -73,8 +88,30 @@ export function BrokerTradeSheet({
   onClose,
 }: BrokerTradeSheetProps) {
   const { colors, isDark } = useTheme();
+  const { preferredBroker, setPreferredBroker } = usePortfolio();
+  const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
+
+  const orderedBrokers = useMemo(() => {
+    const pinned = BROKERS.find((b) => b.id === preferredBroker);
+    const others = BROKERS.filter((b) => b.id !== preferredBroker);
+    return pinned ? [pinned, ...others] : BROKERS;
+  }, [preferredBroker]);
 
   const handleOpenBroker = async (broker: BrokerOption) => {
+    if (
+      broker.copiesTicker &&
+      Platform.OS === 'web' &&
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard?.writeText
+    ) {
+      try {
+        await navigator.clipboard.writeText(stock.ticker);
+        setCopiedNotice(`${stock.ticker} copied for ${broker.name}`);
+      } catch {
+        // Clipboard permission optional
+      }
+    }
+
     const url = broker.buildUrl(stock);
     try {
       await Linking.openURL(url);
@@ -107,7 +144,7 @@ export function BrokerTradeSheet({
           <View style={styles.headerRow}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.textPrimary }]}>
-                Trade {stock.ticker} Externally
+                Trade {stock.ticker} via Your Broker
               </Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
                 {stock.name} · {stock.exchange} · {stock.sector}
@@ -130,8 +167,9 @@ export function BrokerTradeSheet({
           </View>
 
           <Text style={[styles.helperText, { color: colors.textMuted }]}>
-            Missing Link is a research &amp; supply-chain discovery platform. Orders
-            are placed directly on your SEBI-registered broker.
+            Missing Link is a research &amp; supply-chain platform. Orders execute
+            directly inside your SEBI-registered broker.
+            {copiedNotice ? ` (${copiedNotice})` : ''}
           </Text>
 
           <ScrollView
@@ -139,49 +177,93 @@ export function BrokerTradeSheet({
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
           >
-            {BROKERS.map((broker) => (
-              <TouchableOpacity
-                key={broker.id}
-                onPress={() => handleOpenBroker(broker)}
-                activeOpacity={0.78}
-                style={[
-                  styles.brokerRow,
-                  {
-                    backgroundColor: colors.surfaceElevated,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                <View style={styles.brokerLeft}>
-                  <View style={styles.brokerTitleRow}>
-                    <Text style={[styles.brokerName, { color: colors.textPrimary }]}>
-                      {broker.name}
-                    </Text>
-                    <View
-                      style={[
-                        styles.badge,
-                        {
-                          backgroundColor: isDark
-                            ? 'rgba(20, 184, 166, 0.16)'
-                            : 'rgba(13, 148, 136, 0.12)',
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.badgeText, { color: colors.accentBright }]}>
-                        {broker.badge}
+            {orderedBrokers.map((broker) => {
+              const isDefault = broker.id === preferredBroker;
+              return (
+                <View
+                  key={broker.id}
+                  style={[
+                    styles.brokerRow,
+                    {
+                      backgroundColor: colors.surfaceElevated,
+                      borderColor: isDefault ? colors.accent : colors.border,
+                    },
+                  ]}
+                >
+                  <TouchableOpacity
+                    onPress={() => handleOpenBroker(broker)}
+                    activeOpacity={0.78}
+                    style={styles.brokerMainTap}
+                  >
+                    <View style={styles.brokerLeft}>
+                      <View style={styles.brokerTitleRow}>
+                        <Text
+                          style={[
+                            styles.brokerName,
+                            { color: colors.textPrimary },
+                          ]}
+                        >
+                          {broker.name}
+                        </Text>
+                        <View
+                          style={[
+                            styles.badge,
+                            {
+                              backgroundColor: isDark
+                                ? 'rgba(20, 184, 166, 0.16)'
+                                : 'rgba(13, 148, 136, 0.12)',
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.badgeText,
+                              { color: colors.accentBright },
+                            ]}
+                          >
+                            {isDefault ? 'Default' : broker.badge}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text
+                        style={[
+                          styles.brokerTagline,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        {broker.tagline}
                       </Text>
                     </View>
-                  </View>
-                  <Text style={[styles.brokerTagline, { color: colors.textSecondary }]}>
-                    {broker.tagline}
-                  </Text>
-                </View>
 
-                <Text style={[styles.arrowText, { color: colors.accentBright }]}>
-                  Open ↗
-                </Text>
-              </TouchableOpacity>
-            ))}
+                    <Text
+                      style={[styles.arrowText, { color: colors.accentBright }]}
+                    >
+                      Open ↗
+                    </Text>
+                  </TouchableOpacity>
+
+                  <Pressable
+                    onPress={() => setPreferredBroker(broker.id)}
+                    accessibilityLabel={`Pin ${broker.name} as default broker`}
+                    style={[
+                      styles.pinBtn,
+                      {
+                        borderColor: isDefault ? colors.accent : colors.border,
+                        backgroundColor: isDefault
+                          ? colors.accentMuted
+                          : colors.surface,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={isDefault ? 'star' : 'star-outline'}
+                      size={14}
+                      color={isDefault ? colors.accent : colors.textMuted}
+                    />
+                  </Pressable>
+                </View>
+              );
+            })}
           </ScrollView>
 
           <View
@@ -279,9 +361,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     borderRadius: 14,
     borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  brokerMainTap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  pinBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   brokerLeft: {
     flex: 1,

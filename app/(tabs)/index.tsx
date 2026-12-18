@@ -72,6 +72,23 @@ export default function HomeScreen() {
               <Text style={type.headlineMedium}>Missing Link</Text>
             </View>
             <View style={styles.headerActions}>
+              <Pressable
+                onPress={() => router.push('/watchlist?tab=alerts')}
+                accessibilityLabel="Supply chain alerts"
+                style={[
+                  styles.iconBtn,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="notifications-outline"
+                  size={18}
+                  color={colors.accent}
+                />
+              </Pressable>
               <ThemeToggleButton compact />
               <Pressable
                 onPress={() => router.push('/auth')}
