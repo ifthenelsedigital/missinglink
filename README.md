@@ -28,13 +28,13 @@ NEXT_PUBLIC_SITE_URL=https://missinglink.in
 
 Missing Link uses **two separate Firebase App Hosting backends** inside the same Firebase project (`missinglink-976f0`):
 
-1. **Website Backend (`missinglinkwebsite`, root domain, e.g. `missinglink.in` & `www.missinglink.in`):**
-   - Connect GitHub repo `ifthenelsedigital/missinglinkwebsite` (`main` branch).
+1. **Website Backend (root domain, e.g. `missinglink.in` & `www.missinglink.in`):**
+   - Connect GitHub repo `ifthenelsedigital/missinglink` (`website` branch, root directory `/`).
    - App Hosting reads [`apphosting.yaml`](./apphosting.yaml) and builds Next.js 15 automatically.
    - In **Firebase Console -> App Hosting -> Settings -> Custom domains**, attach `missinglink.in` (and `www.missinglink.in`).
 
-2. **Web Terminal Backend (`missinglink`, subdomain, e.g. `app.missinglink.in`):**
-   - Connect GitHub repo `ifthenelsedigital/missinglink` (`main` branch).
+2. **Web Terminal Backend (subdomain, e.g. `app.missinglink.in`):**
+   - Connect GitHub repo `ifthenelsedigital/missinglink` (`main` branch, root directory `/`).
    - App Hosting reads the root `apphosting.yaml` in `missinglink` (`npm run build:web` -> `expo export --platform web`, served by `scripts/serveWebDist.mjs`).
    - Add your `EXPO_PUBLIC_FIREBASE_*` and `EXPO_PUBLIC_GEMINI_API_KEY` secrets to Google Cloud Secret Manager (`firebase apphosting:secrets:set <SECRET_NAME>`).
    - In **Firebase Console -> App Hosting -> Settings -> Custom domains**, attach `app.missinglink.in` and add the DNS `A` / `CNAME` / `TXT` records at your DNS provider.
