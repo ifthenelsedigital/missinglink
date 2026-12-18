@@ -1,6 +1,10 @@
 // src/lib/config.ts
-const rawAppUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://app.missinglink.in';
-const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://missinglink.in';
+const rawAppUrl =
+  process.env.NEXT_PUBLIC_APP_URL ||
+  'https://missinglinkapp--missinglink-976f0.asia-southeast1.hosted.app';
+const rawSiteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  'https://missinglinkwebsite--missinglink-976f0.asia-southeast1.hosted.app';
 
 export const APP_URL = rawAppUrl.replace(/\/+$/, '');
 export const SITE_URL = rawSiteUrl.replace(/\/+$/, '');
